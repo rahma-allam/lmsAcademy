@@ -16,10 +16,13 @@ import academyProfileRouter from "./academy-profile";
 import certificatesRouter from "./certificates";
 import couponsRouter from "./coupons";
 import adminAuthRouter from "./admin-auth";
+import instructorAuthRouter from "./instructor-auth";
+
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use("/instructor-auth", instructorAuthRouter);
 router.use("/auth", authRouter);
 router.use("/admin-auth", adminAuthRouter);
 router.use("/admin", adminRouter);

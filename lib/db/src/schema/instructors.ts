@@ -9,6 +9,7 @@ export const instructorsTable = pgTable("instructors", {
   name: text("name").notNull(),
   nameAr: text("name_ar"),
   email: text("email").notNull().unique(),
+  password: text("password").notNull().default(""),
   phone: text("phone"),
   bio: text("bio"),
   bioAr: text("bio_ar"),

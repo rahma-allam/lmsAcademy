@@ -3,6 +3,7 @@ import { useAdminAuth } from "@/lib/adminAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GraduationCap, Lock, Mail, Loader2 } from "lucide-react";
+import { useLocation } from "wouter";
 
 export default function AdminLogin() {
   const { login } = useAdminAuth();
@@ -10,6 +11,7 @@ export default function AdminLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [, navigate] = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -17,7 +19,10 @@ export default function AdminLogin() {
     setLoading(true);
     const ok = await login(email, password);
     setLoading(false);
-    if (!ok) setError("Invalid email or password");
+    if (!ok) {setError("Invalid email or password");}
+    else{
+      navigate("/"); 
+    }
   };
 
   return (

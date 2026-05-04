@@ -1,7 +1,7 @@
 
-
+import bcrypt from "bcryptjs";
 import { Router } from "express";
-import { db } from "@workspace/db";
+import { coursesTable, db } from "@workspace/db";
 import {
   instructorsTable,
   courseInstructorsTable,
@@ -36,6 +36,8 @@ const uploadAttachment = multer({
 // المدربين
 // ══════════════════════════════════════════════════════════════════════════
 
+
+
 router.get("/", async (req, res) => {
   try {
     const instructors = await db
@@ -51,24 +53,24 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const { name, nameAr, email, phone, bio, bioAr } = req.body;
-    if (!name || !email)
-      return res.status(400).json({ error: "الاسم والإيميل مطلوبين" });
+    const { name, nameAr, email, phone, bio, bioAr, password } = req.body;
+    if (!name || !email || !password)
+      return res.status(400).json({ error: "الاسم والإيميل وكلمة السر مطلوبين" });
+
+    const hashed = await bcrypt.hash(password, 10);  // ← hash الباسورد
 
     const [instructor] = await db
       .insert(instructorsTable)
-      .values({ name, nameAr: nameAr ?? null, email, phone: phone ?? null, bio: bio ?? null, bioAr: bioAr ?? null })
+      .values({ name, nameAr: nameAr ?? null, email, password: hashed, phone: phone ?? null, bio: bio ?? null, bioAr: bioAr ?? null })
       .returning();
 
     res.status(201).json(instructor);
   } catch (err: any) {
     if (err.code === "23505")
       return res.status(400).json({ error: "الإيميل مستخدم بالفعل" });
-    req.log.error({ err }, "Error creating instructor");
     res.status(500).json({ error: "Internal server error" });
   }
 });
-
 router.put("/:id", async (req, res) => {
   try {
     const id = parseInt(req.params.id!);
@@ -124,6 +126,19 @@ router.post("/:id/assign-course", async (req, res) => {
     req.log.error({ err }, "Error assigning course");
     res.status(500).json({ error: "Internal server error" });
   }
+});
+router.get("/:id/courses", async (req, res) => {
+  const id = parseInt(req.params.id!);
+  const courses = await db
+    .select({ 
+      id: coursesTable.id, 
+      title: coursesTable.title, 
+      titleAr: coursesTable.titleAr 
+    })
+    .from(courseInstructorsTable)
+    .innerJoin(coursesTable, eq(courseInstructorsTable.courseId, coursesTable.id))
+    .where(eq(courseInstructorsTable.instructorId, id));
+  res.json(courses);
 });
 
 // ══════════════════════════════════════════════════════════════════════════

@@ -20,6 +20,9 @@ import Categories from "./pages/Categories";
 import Coupons from "./pages/Coupons";
 import AdminLogin from "./pages/AdminLogin";
 import { useEffect } from "react";
+import { InstructorAuthProvider, useInstructorAuth } from "./lib/instructorAuth";
+import InstructorLogin from "./pages/InstructorLogin";
+import InstructorDashboard from "./pages/InstructorDashboard";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -41,12 +44,31 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) return null;
   return <>{children}</>;
 }
+function InstructorAuthGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useInstructorAuth();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) navigate("/instructor/login");
+  }, [isLoading, isAuthenticated, navigate]);
+
+  if (isLoading) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+    </div>
+  );
+  if (!isAuthenticated) return null;
+  return <>{children}</>;
+}
+
+
 
 function AppRoutes() {
   usePixels();
   return (
     <Switch>
       <Route path="/login" component={AdminLogin} />
+      <Route path="/instructor/login" component={InstructorLogin} />
       <Route>
         <AuthGuard>
           <Layout>
@@ -62,6 +84,11 @@ function AppRoutes() {
               <Route path="/instructors" component={Instructors} />
               <Route path="/categories" component={Categories} />
               <Route path="/coupons" component={Coupons} />
+              <Route path="/instructor">
+                <InstructorAuthGuard>
+                  <InstructorDashboard />
+                </InstructorAuthGuard>
+              </Route>
               <Route component={NotFound} />
             </Switch>
           </Layout>
@@ -76,12 +103,14 @@ function App() {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
+      <InstructorAuthProvider>
           <AdminAuthProvider>
             <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
               <AppRoutes />
             </WouterRouter>
             <Toaster richColors position="top-right" />
           </AdminAuthProvider>
+        </InstructorAuthProvider>
         </I18nProvider>
       </QueryClientProvider>
     </ThemeProvider>

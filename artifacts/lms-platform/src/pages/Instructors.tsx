@@ -33,10 +33,10 @@ export default function Instructors() {
     queryFn: fetchCourses,
   });
 
-  const form = useForm<{
-    name: string; nameAr: string; email: string;
-    phone: string; bio: string; bioAr: string;
-  }>();
+ const form = useForm<{
+  name: string; nameAr: string; email: string;
+  password: string; phone: string; bio: string; bioAr: string;
+}>();
 
   const createMutation = useMutation({
     mutationFn: (data: any) =>
@@ -110,6 +110,15 @@ export default function Instructors() {
       <div>
         <label className="text-sm font-medium">الإيميل *</label>
         <Input {...form.register("email", { required: true })} type="email" className="mt-1" />
+      </div>
+      <div>
+        <label className="text-sm font-medium">كلمة السر *</label>
+        <Input
+          {...form.register("password", { required: true })}
+          type="password"
+          className="mt-1"
+          placeholder="••••••••"
+        />
       </div>
       <div>
         <label className="text-sm font-medium">الهاتف</label>
