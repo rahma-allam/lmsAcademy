@@ -1,0 +1,435 @@
+You are working on an EXISTING full-stack LMS project (monorepo with pnpm workspaces).
+
+CRITICAL RULES — READ FIRST:
+- DO NOT modify or refactor any existing working code
+- DO NOT change current APIs, UI components, design, or database structure unless absolutely required
+- DO NOT rename any existing functions, endpoints, or files
+- ONLY ADD new features in a backward-compatible way
+- Keep all existing pages, routes, and styling 100% intact
+- Add comments where new integration happens
+
+==================================================
+🗂️ PROJECT STRUCTURE (already exists — DO NOT change)
+==================================================
+
+artifacts/
+  api-server/       → Express.js REST API (port 8080, path: /api)
+  landing-page/     → Student-facing app (port 18083, path: /landing-page/)
+  lms-platform/     → Admin dashboard (port 20963, path: /)
+lib/
+  db/               → Drizzle ORM + PostgreSQL schema
+  api-client-react/ → React Query hooks
+  api-zod/          → Zod validation schemas
+
+Tech stack: Express.js 5, React 19, Vite, TailwindCSS 4, TanStack Query, Drizzle ORM, PostgreSQL, JWT auth, Framer Motion
+
+==================================================
+🎯 NEW FEATURES TO ADD
+==================================================
+
+Three independent features. Implement them one at a time without touching anything else.
+
+==================================================
+FEATURE 1: Lesson Completion & Progress Tracking
+==================================================
+
+PROBLEM: The `students` table has a `progress` column (numeric 0–100) but there is
+no way to mark a lesson as completed or automatically calculate progress.
+
+WHAT TO ADD:
+
+--- A. Database (lib/db/src/schema/) ---
+
+Add a new table `lesson_completions` to track which lessons a student has finished.
+DO NOT modify the existing `studentsTable` or any other table.
+
+New table schema (add to a new file: lib/db/src/schema/lesson_completions.ts):
+- id: serial primary key
+- studentId: integer, references students(id) ON DELETE CASCADE
+- lessonId: integer, references lessons(id) ON DELETE CASCADE
+- completedAt: timestamp, default now()
+- UNIQUE constraint on (studentId, lessonId)
+
+Export it from lib/db/src/schema/index.ts (just add the export line, don't change existing exports).
+Export it from lib/db/src/index.ts as well.
+Run `pnpm --filter @workspace/db run push` to apply the migration.
+
+--- B. API Endpoint (artifacts/api-server/src/routes/lessons.ts) ---
+
+Add ONE new endpoint at the END of the existing lessons router (do not touch existing routes):
+
+POST /api/lessons/:id/complete
+Body: { studentId: number }
+
+Behavior:
+1. Insert into lesson_completions (ignore if already exists — use ON CONFLICT DO NOTHING)
+2. Count total lessons in the student's enrolled course
+3. Count completed lessons for this student in that course
+4. Calculate progress = Math.round((completed / total) * 100)
+5. Update students.progress with the new value
+6. Insert an activity record: type = "lesson_completed", description = "Student completed a lesson"
+7. Return: { success: true, progress: number, completedLessons: number, totalLessons: number }
+
+--- C. Student Portal UI (artifacts/landing-page/src/pages/StudentPortal.tsx) ---
+
+In the existing "Lessons" tab, update the LessonItem component (already exists in this file):
+- Add a checkmark button on the right side of each lesson row (only for unlocked lessons)
+- When clicked, call POST /api/lessons/:id/complete with the student's id
+- After success, visually mark the lesson as done (green check icon, slight opacity change)
+- Update the progress bar in the Overview tab (it already reads from student.progress — just refetch after completion)
+- Use existing UI patterns: Button, CheckCircle2 icon (already imported), toast from sonner
+- DO NOT restructure the LessonItem component — only add the button inside the existing layout
+
+==================================================
+FEATURE 2: Monthly Revenue Chart — Real Data
+==================================================
+
+PROBLEM: In artifacts/lms-platform/src/pages/Dashboard.tsx, the `monthlyData` array
+is hardcoded with fake revenue numbers (lines ~1–10 of the file).
+
+WHAT TO ADD:
+
+--- A. API Endpoint (artifacts/api-server/src/routes/dashboard.ts) ---
+
+Add ONE new endpoint at the END of the existing dashboard router:
+
+GET /api/dashboard/monthly-revenue
+
+Behavior:
+1. Query the payments table for records with status IN ('completed', 'approved')
+2. Group by month (last 7 months including current)
+3. Return array of { month: string (e.g. "Jan"), revenue: number }
+4. If a month has no payments, return revenue: 0
+
+--- B. Admin Dashboard UI (artifacts/lms-platform/src/pages/Dashboard.tsx) ---
+
+Replace the hardcoded `monthlyData` array with a real API call:
+- Use useQuery from @tanstack/react-query to call GET /api/dashboard/monthly-revenue
+- While loading, keep the chart but show a skeleton or use the hardcoded data as fallback
+- Replace `monthlyData` in the AreaChart with the fetched data
+- DO NOT change the chart design, colors, or any other part of the Dashboard component
+- DO NOT change StatCard, activity section, or any other existing code
+
+==================================================
+FEATURE 3: Student–Instructor Chat in Student Portal
+==================================================
+
+PROBLEM: The ChatBox component exists at artifacts/lms-platform/src/components/ChatBox.tsx
+and works in the admin side. The Student Portal has no way for students to message their instructor.
+
+The chat API already exists:
+- GET /api/instructors/chat/:courseId/private/:studentId
+- POST /api/instructors/chat/:courseId (with body: { senderId, senderType, content })
+- GET /api/instructors/chat/:courseId (group chat)
+
+WHAT TO ADD:
+
+--- A. Student Portal (artifacts/landing-page/src/pages/StudentPortal.tsx) ---
+
+Add a 4th tab called "Messages" (icon: MessageCircle from lucide-react, already available):
+
+1. Add "messages" to the Tab type: `type Tab = "overview" | "lessons" | "payments" | "messages"`
+2. Add the tab button to the existing tabs array (same pattern as other tabs)
+3. Add a new tab panel for "messages" inside the AnimatePresence block
+
+The messages tab should show:
+- A simple chat UI (do NOT import ChatBox from lms-platform — it's a different app)
+- Build a lightweight inline chat directly in StudentPortal.tsx:
+  - Messages list: scrollable div, each message shows senderName, content, timestamp
+  - Messages from the student on the right, instructor messages on the left
+  - Input box at the bottom with a Send button
+  - Poll for new messages every 10 seconds (useInterval or useEffect with setInterval)
+  - Send a message: POST /api/instructors/chat/:courseId with body:
+    { senderId: student.id, senderType: "student", content: text }
+  - Fetch messages: GET /api/instructors/chat/:courseId/private/:student.id
+- If student has no enrolled course (courseId is null), show an empty state: "Enroll in a course to chat with your instructor"
+- Use existing design patterns from the file: same card style (bg-card border border-border rounded-2xl), same text sizes, same color variables
+- DO NOT change any existing tabs or their content
+
+--- B. No backend changes needed ---
+The chat endpoints already exist in artifacts/api-server/src/routes/instructors.ts.
+Do not touch that file.
+
+
+==================================================
+FEATURE 4: Protect Course Content — Login Required
+==================================================
+
+PROBLEM: The CoursePage at artifacts/landing-page/src/pages/CoursePage.tsx currently
+shows the full curriculum (modules, lessons, sessions) to ALL visitors including
+unauthenticated guests.
+
+WHAT WAS ALREADY DONE (DO NOT REDO):
+- useAuth is already imported and used in CoursePage.tsx
+- The login gate UI (Lock icon, Sign In + Register buttons) is already implemented
+- The sessionStorage redirect logic is already in place
+- RegisterPage.tsx reads sessionStorage and redirects back after registration
+- New i18n keys (course.loginGateTitle, course.loginGateDesc, course.loginBtn,
+  course.registerBtn, course.previewNote) are already added to i18n.tsx
+
+VERIFY ONLY — do not rewrite:
+1. In CoursePage.tsx, the content section must be wrapped in this ternary:
+   (!authLoading && !isAuthenticated) shows a login gate card
+   Authenticated users see: isLive ? <sessions list> : <curriculum modules>
+2. Login gate buttons must call:
+   sessionStorage.setItem("redirect_after_login", `/course/${id}`)
+   before navigating to /login or /register
+3. RegisterPage.tsx must read sessionStorage.getItem("redirect_after_login") on
+   successful registration and navigate there instead of always going to /portal
+
+IF any of the above is missing or broken, add/fix ONLY the missing part.
+Do not refactor, rename, or reorganize any existing code.
+
+
+==================================================
+FEATURE 5: PDF Upload for Lessons + Auto-Graded Quizzes
+==================================================
+
+OVERVIEW:
+Two sub-features that instructors can add to any lesson:
+A) Upload a PDF file directly (already partially supported via pdfUrl field)
+B) Create a quiz with multiple-choice questions that get auto-graded when students submit
+
+─────────────────────────────────────────────────
+PART A: PDF Upload Endpoint
+─────────────────────────────────────────────────
+
+The lessonsTable already has a `pdfUrl` column. We need a file upload endpoint
+similar to the existing video upload at POST /api/lessons/:id/upload-video.
+
+ADD to artifacts/api-server/src/routes/lessons.ts (at the end, before export):
+
+POST /api/lessons/:id/upload-pdf
+- Use multer with a new storage destination: private-pdfs/ directory
+- Accept only application/pdf mimetype (reject others with 400 error)
+- File size limit: 50MB
+- On success: update lessonsTable.pdfUrl = "local:<filename>" and set type = "pdf"
+- Delete old PDF file if one already existed (same pattern as video upload)
+- Return: { success: true, pdfUrl: string }
+
+ADD a serve endpoint:
+GET /api/lessons/pdf/:token
+- Same signed-token pattern as the video stream (use a separate pdftokens Map)
+- Token expires in 30 minutes
+- Stream the PDF file with Content-Type: application/pdf
+
+ADD a signed-url endpoint:
+POST /api/lessons/:id/pdf-signed-url
+- Same pattern as POST /api/lessons/:id/signed-url but for PDFs
+- Check that lesson.pdfUrl starts with "local:"
+- Return: { url: "/api/lessons/pdf/<token>" }
+
+─────────────────────────────────────────────────
+PART B: Quizzes with Auto-Grading
+─────────────────────────────────────────────────
+
+DATABASE — Add to lib/db/src/schema/ as a new file: quizzes.ts
+
+Table: quizzes
+- id: serial PK
+- lessonId: integer, references lessons(id) ON DELETE CASCADE, UNIQUE (one quiz per lesson)
+- title: text NOT NULL
+- passingScore: integer NOT NULL default 70  (percentage, e.g. 70 = 70%)
+- createdAt: timestamp default now()
+
+Table: quiz_questions
+- id: serial PK
+- quizId: integer, references quizzes(id) ON DELETE CASCADE
+- questionText: text NOT NULL
+- options: text NOT NULL  (store as JSON string: ["option A","option B","option C","option D"])
+- correctIndex: integer NOT NULL  (0-based index of the correct option)
+- order: integer NOT NULL default 0
+- createdAt: timestamp default now()
+
+Table: quiz_attempts
+- id: serial PK
+- quizId: integer, references quizzes(id) ON DELETE CASCADE
+- studentId: integer, references students(id) ON DELETE CASCADE
+- answers: text NOT NULL  (JSON string: [0, 2, 1, ...] — student's chosen index per question)
+- score: integer NOT NULL  (percentage, 0–100)
+- passed: boolean NOT NULL
+- submittedAt: timestamp default now()
+
+Export all three tables from lib/db/src/schema/index.ts and lib/db/src/index.ts.
+Run pnpm --filter @workspace/db run push after adding.
+
+API ENDPOINTS — Add a new file: artifacts/api-server/src/routes/quizzes.ts
+
+Mount it in artifacts/api-server/src/routes/index.ts as:
+  router.use("/quizzes", quizzesRouter)
+DO NOT modify any existing route registrations.
+
+Endpoints:
+
+GET /api/quizzes/lesson/:lessonId
+- Return the quiz for a lesson (with all questions, but WITHOUT correctIndex)
+- If no quiz exists, return 404
+- Response: { id, lessonId, title, passingScore, questions: [{ id, questionText, options: string[], order }] }
+
+POST /api/quizzes/lesson/:lessonId
+- Create a new quiz for a lesson (instructor action)
+- Body: { title: string, passingScore: number, questions: [{ questionText, options: string[], correctIndex: number, order: number }] }
+- If quiz already exists for this lesson, return 409
+- Insert quiz, then insert all questions
+- Return the created quiz with questions (without correctIndex in response)
+
+PUT /api/quizzes/:quizId
+- Update quiz title and passingScore only
+- Body: { title?: string, passingScore?: number }
+- Return updated quiz
+
+DELETE /api/quizzes/:quizId
+- Delete quiz and all its questions (cascade handles it)
+- Return 204
+
+POST /api/quizzes/:quizId/questions
+- Add a new question to existing quiz
+- Body: { questionText, options: string[], correctIndex: number, order: number }
+- Return created question (without correctIndex)
+
+DELETE /api/quizzes/questions/:questionId
+- Delete a single question
+- Return 204
+
+POST /api/quizzes/:quizId/submit
+- Student submits answers for auto-grading
+- Body: { studentId: number, answers: number[] }  (answers[i] = chosen option index for question i)
+- Fetch all questions with correctIndex
+- Calculate score: correct_count / total_questions * 100 (round to integer)
+- Determine passed: score >= quiz.passingScore
+- Insert into quiz_attempts
+- If passed, also call the lesson-complete logic:
+    insert into lesson_completions (studentId, lessonId) ON CONFLICT DO NOTHING
+    recalculate and update students.progress
+- Return: { score, passed, correctAnswers: number, totalQuestions: number, passingScore: number }
+
+GET /api/quizzes/:quizId/attempts/:studentId
+- Get the latest attempt for a student on this quiz
+- Return attempt or 404 if no attempt yet
+
+INSTRUCTOR VIEW — Add quiz management UI to:
+artifacts/lms-platform/src/pages/CourseDetail.tsx
+
+For each lesson in the accordion, add a small "Quiz" button next to the existing delete button.
+When clicked, open a Dialog (use existing Dialog component) with:
+
+1. If no quiz exists for this lesson:
+   - Show "Add Quiz" form with fields:
+     * Quiz title (text input)
+     * Passing score (number input, default 70)
+     * Questions section: a list where instructor can add questions
+       - Each question: text input for question, 4 text inputs for options A/B/C/D,
+         a radio group to select which is correct (A/B/C/D)
+     * "Add Another Question" button
+     * "Save Quiz" button — POST /api/quizzes/lesson/:lessonId
+
+2. If quiz exists:
+   - Show quiz title, passing score, list of questions
+   - "Delete Quiz" button (DELETE /api/quizzes/:quizId with confirmation)
+   - No need to edit individual questions in this version
+
+Use the exact same Dialog, Button, Input, Label components already imported in CourseDetail.tsx.
+Use react-hook-form (already imported) for the quiz creation form.
+DO NOT change the existing lesson/module/session UI — only add the Quiz button and dialog.
+
+STUDENT VIEW — Add quiz UI to:
+artifacts/landing-page/src/pages/StudentPortal.tsx
+
+In the Lessons tab, after each LessonItem, check if the lesson has a quiz:
+- Fetch GET /api/quizzes/lesson/:lessonId when a lesson row is expanded/clicked
+- If quiz exists and student is active (isActive), show a "Take Quiz" button below the lesson row
+- Clicking opens a quiz interface inline (not a separate page):
+  * Show quiz title
+  * One question at a time OR all questions listed (your choice — simpler is better)
+  * Radio buttons for each option
+  * "Submit" button — POST /api/quizzes/:quizId/submit
+  * After submit: show score, passed/failed badge, and correct answer count
+  * If already attempted: show last score instead of the quiz form
+- Use the same design patterns as the rest of StudentPortal (bg-card, border-border, rounded-2xl)
+
+==================================================
+FEATURE 6: Instructor View — Student Progress per Course
+==================================================
+
+OVERVIEW:
+Instructors (via the admin dashboard) can see a detailed breakdown of each student's
+progress in the course they're enrolled in.
+
+─────────────────────────────────────────────────
+BACKEND
+─────────────────────────────────────────────────
+
+ADD to artifacts/api-server/src/routes/students.ts (at the end):
+
+GET /api/students/:id/progress-detail
+- Fetch the student's enrolled courseId from studentsTable
+- If no courseId, return { enrolled: false }
+- Fetch all modules and lessons for that course (ordered)
+- Fetch completed lesson IDs for this student from lesson_completions table
+- Fetch all quiz attempts for this student grouped by quizId
+- Return:
+{
+  enrolled: true,
+  courseId: number,
+  courseTitle: string,
+  overallProgress: number,           // from students.progress
+  totalLessons: number,
+  completedLessons: number,
+  modules: [
+    {
+      id, title, titleAr,
+      lessons: [
+        {
+          id, title, titleAr, type, order,
+          completed: boolean,
+          quizAttempt: { score, passed, submittedAt } | null
+        }
+      ]
+    }
+  ]
+}
+
+─────────────────────────────────────────────────
+FRONTEND — StudentDetail page
+─────────────────────────────────────────────────
+
+FILE: artifacts/lms-platform/src/pages/StudentDetail.tsx
+
+The page already shows a progress bar (student.progress %) and the student's info.
+Add a new section BELOW the existing payment history section:
+
+Title: "Course Progress Detail" (or "تفاصيل تقدم الكورس" in Arabic)
+
+Fetch GET /api/students/:id/progress-detail using useQuery (plain fetch, no generated hook needed).
+
+Display:
+1. Summary row: "X of Y lessons completed" + the existing progress bar (already rendered above — 
+   just add the fraction text, don't duplicate the bar)
+
+2. Module accordion (collapsible, first module open by default):
+   For each module, show module title + "(X/Y lessons)"
+   Inside each module, list lessons with:
+   - Lesson title
+   - Type icon (video/pdf/text — same icons used in CourseDetail)
+   - Green check (CheckCircle2) if completed, gray circle if not
+   - If lesson has a quiz attempt: show a small badge "Quiz: X%" in green if passed, amber if failed
+
+3. If student.courseId is null: show "Student is not enrolled in any course yet"
+
+DO NOT modify the existing student info card, payment section, or progress bar at the top.
+Only ADD the new section at the bottom.
+Use existing UI components: same card style (bg-card border border-card-border rounded-xl),
+same icons (already imported or import from lucide-react), same badge colors.
+
+==================================================
+⚠️ FINAL STRICT RULES
+==================================================
+
+- NEVER delete or comment out existing code
+- NEVER rename existing variables, functions, or components
+- NEVER change existing UI layout, colors, or design
+- NEVER modify existing API endpoints
+- ONLY append new endpoints to existing route files (at the end)
+- ONLY add new tabs/sections — don't reorganize existing ones
+- Test that existing features still work after each change
+- Keep all changes minimal and surgical
