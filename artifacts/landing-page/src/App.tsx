@@ -9,6 +9,7 @@ import CoursePage from "./pages/CoursePage";
 import RegisterPage from "./pages/RegisterPage";
 import LoginPage from "./pages/LoginPage";
 import StudentPortal from "./pages/StudentPortal";
+import { usePixels } from "./hooks/usePixels";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,7 @@ const queryClient = new QueryClient({
 });
 
 function Routes() {
+  usePixels();
   return (
     <Switch>
       <Route path="/" component={LandingPage} />

@@ -15,21 +15,28 @@ async function ensureSettings() {
   return existing[0]!;
 }
 
+function settingsToJson(s: typeof settingsTable.$inferSelect) {
+  return {
+    id: s.id,
+    academyName: s.academyName,
+    academyNameAr: s.academyNameAr ?? null,
+    logoUrl: s.logoUrl ?? null,
+    metaPixelId: s.metaPixelId ?? null,
+    metaConversionToken: s.metaConversionToken ?? null,
+    googleTagId: s.googleTagId ?? null,
+    googleApiSecret: s.googleApiSecret ?? null,
+    tiktokPixelId: s.tiktokPixelId ?? null,
+    tiktokAccessToken: s.tiktokAccessToken ?? null,
+    defaultLanguage: s.defaultLanguage,
+    currency: s.currency,
+    manualPaymentInstructions: s.manualPaymentInstructions ?? null,
+  };
+}
+
 router.get("/", async (req, res) => {
   try {
     const settings = await ensureSettings();
-    res.json({
-      id: settings.id,
-      academyName: settings.academyName,
-      academyNameAr: settings.academyNameAr ?? null,
-      logoUrl: settings.logoUrl ?? null,
-      metaPixelId: settings.metaPixelId ?? null,
-      googleTagId: settings.googleTagId ?? null,
-      tiktokPixelId: settings.tiktokPixelId ?? null,
-      defaultLanguage: settings.defaultLanguage,
-      currency: settings.currency,
-      manualPaymentInstructions: settings.manualPaymentInstructions ?? null,
-    });
+    res.json(settingsToJson(settings));
   } catch (err) {
     req.log.error({ err }, "Error fetching settings");
     res.status(500).json({ error: "Internal server error" });
@@ -43,8 +50,20 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ error: parsed.error.format() });
     }
 
-    const { academyName, academyNameAr, logoUrl, metaPixelId, googleTagId, tiktokPixelId, defaultLanguage, currency } = parsed.data;
-    const manualPaymentInstructions = (req.body as any).manualPaymentInstructions ?? null;
+    const {
+      academyName,
+      academyNameAr,
+      logoUrl,
+      metaPixelId,
+      metaConversionToken,
+      googleTagId,
+      googleApiSecret,
+      tiktokPixelId,
+      tiktokAccessToken,
+      defaultLanguage,
+      currency,
+    } = parsed.data;
+    const manualPaymentInstructions = (req.body as Record<string, unknown>).manualPaymentInstructions as string ?? null;
 
     const existing = await ensureSettings();
 
@@ -55,8 +74,11 @@ router.put("/", async (req, res) => {
         academyNameAr: academyNameAr ?? null,
         logoUrl: logoUrl ?? null,
         metaPixelId: metaPixelId ?? null,
+        metaConversionToken: metaConversionToken ?? null,
         googleTagId: googleTagId ?? null,
+        googleApiSecret: googleApiSecret ?? null,
         tiktokPixelId: tiktokPixelId ?? null,
+        tiktokAccessToken: tiktokAccessToken ?? null,
         defaultLanguage,
         currency,
         manualPaymentInstructions,
@@ -64,18 +86,7 @@ router.put("/", async (req, res) => {
       .where(eq(settingsTable.id, existing.id))
       .returning();
 
-    res.json({
-      id: settings!.id,
-      academyName: settings!.academyName,
-      academyNameAr: settings!.academyNameAr ?? null,
-      logoUrl: settings!.logoUrl ?? null,
-      metaPixelId: settings!.metaPixelId ?? null,
-      googleTagId: settings!.googleTagId ?? null,
-      tiktokPixelId: settings!.tiktokPixelId ?? null,
-      defaultLanguage: settings!.defaultLanguage,
-      currency: settings!.currency,
-      manualPaymentInstructions: settings!.manualPaymentInstructions ?? null,
-    });
+    res.json(settingsToJson(settings!));
   } catch (err) {
     req.log.error({ err }, "Error updating settings");
     res.status(500).json({ error: "Internal server error" });

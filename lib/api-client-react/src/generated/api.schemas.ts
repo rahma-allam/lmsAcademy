@@ -202,8 +202,11 @@ export interface Settings {
   academyNameAr?: string | null;
   logoUrl?: string | null;
   metaPixelId?: string | null;
+  metaConversionToken?: string | null;
   googleTagId?: string | null;
+  googleApiSecret?: string | null;
   tiktokPixelId?: string | null;
+  tiktokAccessToken?: string | null;
   defaultLanguage: SettingsDefaultLanguage;
   currency: string;
   manualPaymentInstructions?: string | null;
@@ -268,8 +271,11 @@ export interface UpdateSettingsBody {
   academyNameAr?: string | null;
   logoUrl?: string | null;
   metaPixelId?: string | null;
+  metaConversionToken?: string | null;
   googleTagId?: string | null;
+  googleApiSecret?: string | null;
   tiktokPixelId?: string | null;
+  tiktokAccessToken?: string | null;
   defaultLanguage: SettingsDefaultLanguage;
   currency: string;
   manualPaymentInstructions?: string | null;

@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { I18nProvider } from "@/lib/i18n";
 import { Layout } from "@/components/layout/Layout";
+import { usePixels } from "@/hooks/usePixels";
 import Dashboard from "@/pages/Dashboard";
 import Courses from "@/pages/Courses";
 import CourseDetail from "@/pages/CourseDetail";
@@ -30,6 +31,7 @@ const queryClient = new QueryClient({
 
 
 function AppRoutes() {
+  usePixels();
   return (
     <Layout>
       <Switch>

@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { paymentsTable, studentsTable, coursesTable, activityTable } from "@workspace/db";
+import { paymentsTable, studentsTable, coursesTable, activityTable, settingsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { CreatePaymentBody } from "@workspace/api-zod";
 import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
+import { firePurchaseConversions } from "../lib/conversionApi.js";
 
 const router = Router();
 
@@ -133,7 +134,7 @@ router.post("/", async (req, res) => {
       })
       .returning();
 
-    const [student] = await db.select({ name: studentsTable.name }).from(studentsTable).where(eq(studentsTable.id, studentId));
+    const [student] = await db.select({ name: studentsTable.name, email: studentsTable.email, phone: studentsTable.phone }).from(studentsTable).where(eq(studentsTable.id, studentId));
 
     // إذا تم الدفع بنجاح فوراً (مثلاً بطاقة ائتمانية)
     if (status === "completed" || status === "approved") {
@@ -145,11 +146,28 @@ router.post("/", async (req, res) => {
         studentName: student?.name ?? null,
         amount: String(amount),
       });
+
+      const [settingsRow] = await db.select().from(settingsTable).limit(1);
+      if (settingsRow) {
+        firePurchaseConversions(
+          settingsRow,
+          {
+            orderId: String(payment!.id),
+            value: amount,
+            currency: settingsRow.currency,
+            email: student?.email,
+            phone: student?.phone,
+            clientIp: req.ip,
+            userAgent: req.headers["user-agent"],
+          },
+          req.log
+        );
+      }
     }
 
     res.status(201).json({
       ...payment,
-      amount: Number(payment.amount),
+      amount: Number(payment!.amount),
       studentName: student?.name ?? null
     });
   } catch (err) {
@@ -192,7 +210,7 @@ router.post("/online", async (req, res) => {
         .where(eq(studentsTable.id, parseInt(studentId)));
     }
 
-    const [student] = await db.select({ name: studentsTable.name }).from(studentsTable).where(eq(studentsTable.id, parseInt(studentId)));
+    const [student] = await db.select({ name: studentsTable.name, email: studentsTable.email, phone: studentsTable.phone }).from(studentsTable).where(eq(studentsTable.id, parseInt(studentId)));
 
     await db.insert(activityTable).values({
       type: "payment",
@@ -201,9 +219,26 @@ router.post("/online", async (req, res) => {
       amount: String(amount),
     });
 
+    const [settingsRow] = await db.select().from(settingsTable).limit(1);
+    if (settingsRow) {
+      firePurchaseConversions(
+        settingsRow,
+        {
+          orderId: String(payment!.id),
+          value: Number(amount),
+          currency: settingsRow.currency,
+          email: student?.email,
+          phone: student?.phone,
+          clientIp: req.ip,
+          userAgent: req.headers["user-agent"],
+        },
+        req.log
+      );
+    }
+
     res.status(201).json({
       ...payment,
-      amount: Number(payment.amount),
+      amount: Number(payment!.amount),
       studentName: student?.name ?? null,
       message: "Payment completed successfully. Course access granted.",
     });
@@ -283,13 +318,30 @@ router.put("/:id", async (req, res) => {
         .set({ paymentStatus: "paid" })
         .where(eq(studentsTable.id, payment.studentId));
 
-      const [student] = await db.select({ name: studentsTable.name }).from(studentsTable).where(eq(studentsTable.id, payment.studentId));
+      const [student] = await db.select({ name: studentsTable.name, email: studentsTable.email, phone: studentsTable.phone }).from(studentsTable).where(eq(studentsTable.id, payment.studentId));
       await db.insert(activityTable).values({
         type: "payment",
         description: `Admin confirmed payment of $${amount} for ${student?.name}`,
         studentName: student?.name ?? null,
         amount: String(amount),
       });
+
+      const [settingsRow] = await db.select().from(settingsTable).limit(1);
+      if (settingsRow) {
+        firePurchaseConversions(
+          settingsRow,
+          {
+            orderId: String(payment.id),
+            value: amount,
+            currency: settingsRow.currency,
+            email: student?.email,
+            phone: student?.phone,
+            clientIp: req.ip,
+            userAgent: req.headers["user-agent"],
+          },
+          req.log
+        );
+      }
     }
 
     res.json({

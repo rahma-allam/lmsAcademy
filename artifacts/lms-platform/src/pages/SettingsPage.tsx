@@ -10,17 +10,59 @@ import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Settings, Megaphone, Globe } from "lucide-react";
+import { Settings, Megaphone, Globe, KeyRound, ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 
 interface SettingsForm {
   academyName: string;
   academyNameAr: string;
   logoUrl: string;
   metaPixelId: string;
+  metaConversionToken: string;
   googleTagId: string;
+  googleApiSecret: string;
   tiktokPixelId: string;
+  tiktokAccessToken: string;
   defaultLanguage: "en" | "ar";
   currency: string;
+}
+
+function PixelSection({
+  icon,
+  title,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border border-border rounded-lg p-4 space-y-3">
+      <div className="flex items-center gap-2">
+        {icon}
+        <span className="text-sm font-medium">{title}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function FieldRow({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</label>
+      {children}
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
 }
 
 export default function SettingsPage() {
@@ -50,8 +92,11 @@ export default function SettingsPage() {
         academyNameAr: settings.academyNameAr ?? "",
         logoUrl: settings.logoUrl ?? "",
         metaPixelId: settings.metaPixelId ?? "",
+        metaConversionToken: settings.metaConversionToken ?? "",
         googleTagId: settings.googleTagId ?? "",
+        googleApiSecret: settings.googleApiSecret ?? "",
         tiktokPixelId: settings.tiktokPixelId ?? "",
+        tiktokAccessToken: settings.tiktokAccessToken ?? "",
         defaultLanguage: settings.defaultLanguage,
         currency: settings.currency,
       });
@@ -61,7 +106,9 @@ export default function SettingsPage() {
   if (isLoading) {
     return (
       <div className="max-w-2xl mx-auto space-y-6">
-        {[...Array(3)].map((_, i) => <div key={i} className="h-40 bg-card border border-card-border rounded-xl animate-pulse" />)}
+        {[...Array(3)].map((_, i) => (
+          <div key={i} className="h-40 bg-card border border-card-border rounded-xl animate-pulse" />
+        ))}
       </div>
     );
   }
@@ -78,8 +125,11 @@ export default function SettingsPage() {
               academyNameAr: data.academyNameAr || undefined,
               logoUrl: data.logoUrl || undefined,
               metaPixelId: data.metaPixelId || undefined,
+              metaConversionToken: data.metaConversionToken || undefined,
               googleTagId: data.googleTagId || undefined,
+              googleApiSecret: data.googleApiSecret || undefined,
               tiktokPixelId: data.tiktokPixelId || undefined,
+              tiktokAccessToken: data.tiktokAccessToken || undefined,
               defaultLanguage: data.defaultLanguage,
               currency: data.currency,
             },
@@ -145,56 +195,107 @@ export default function SettingsPage() {
           <p className="text-xs text-muted-foreground">{t("pixelsDesc")}</p>
 
           <div className="space-y-4 pt-1">
-            <div className="border border-border rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-blue-600 flex items-center justify-center">
+            <PixelSection
+              icon={
+                <div className="w-6 h-6 rounded bg-blue-600 flex items-center justify-center shrink-0">
                   <span className="text-white text-[10px] font-bold">f</span>
                 </div>
-                <label className="text-sm font-medium">Meta (Facebook) Pixel</label>
-              </div>
-              <Input
-                {...register("metaPixelId")}
-                placeholder="Enter your Meta Pixel ID (e.g. 1234567890123456)"
-                className="font-mono text-xs"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Fires Purchase event on payments. ViewContent on every page.
-              </p>
-            </div>
+              }
+              title="Meta (Facebook) Pixel"
+            >
+              <FieldRow
+                label="Pixel ID"
+                hint="Fires PageView on every page and Purchase on successful payments (browser-side)."
+              >
+                <Input
+                  {...register("metaPixelId")}
+                  placeholder="e.g. 1234567890123456"
+                  className="font-mono text-xs"
+                />
+              </FieldRow>
+              <FieldRow
+                label="Conversions API Access Token"
+                hint="Server-side Purchase event via Conversions API — reaches users blocked by ad blockers."
+              >
+                <div className="relative">
+                  <KeyRound className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    {...register("metaConversionToken")}
+                    type="password"
+                    placeholder="EAAxxxxxxxxxxxxxxxx..."
+                    className="font-mono text-xs pl-8"
+                  />
+                </div>
+              </FieldRow>
+            </PixelSection>
 
-            <div className="border border-border rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-red-500 flex items-center justify-center">
+            <PixelSection
+              icon={
+                <div className="w-6 h-6 rounded bg-red-500 flex items-center justify-center shrink-0">
                   <Globe className="w-3.5 h-3.5 text-white" />
                 </div>
-                <label className="text-sm font-medium">Google Tag Manager</label>
-              </div>
-              <Input
-                {...register("googleTagId")}
-                placeholder="Enter your GTM ID (e.g. GTM-XXXXXXX or G-XXXXXXXXXX)"
-                className="font-mono text-xs"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Fires purchase event and page_view on navigation.
-              </p>
-            </div>
+              }
+              title="Google Tag / Google Analytics"
+            >
+              <FieldRow
+                label="Tag ID"
+                hint="Use GTM-XXXXXXX for Google Tag Manager, or G-XXXXXXXXXX for GA4. Fires page_view on every navigation and purchase on payments."
+              >
+                <Input
+                  {...register("googleTagId")}
+                  placeholder="GTM-XXXXXXX  or  G-XXXXXXXXXX"
+                  className="font-mono text-xs"
+                />
+              </FieldRow>
+              <FieldRow
+                label="GA4 Measurement Protocol API Secret"
+                hint="Required for server-side purchase events via Measurement Protocol. Get it in GA4 → Admin → Data Streams → Measurement Protocol API secrets."
+              >
+                <div className="relative">
+                  <KeyRound className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    {...register("googleApiSecret")}
+                    type="password"
+                    placeholder="api_secret value"
+                    className="font-mono text-xs pl-8"
+                  />
+                </div>
+              </FieldRow>
+            </PixelSection>
 
-            <div className="border border-border rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-black flex items-center justify-center">
+            <PixelSection
+              icon={
+                <div className="w-6 h-6 rounded bg-black flex items-center justify-center shrink-0">
                   <span className="text-white text-[10px] font-bold">T</span>
                 </div>
-                <label className="text-sm font-medium">TikTok Pixel</label>
-              </div>
-              <Input
-                {...register("tiktokPixelId")}
-                placeholder="Enter your TikTok Pixel ID"
-                className="font-mono text-xs"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Fires CompletePayment event on successful payments.
-              </p>
-            </div>
+              }
+              title="TikTok Pixel"
+            >
+              <FieldRow
+                label="Pixel ID"
+                hint="Fires PageView on every page and CompletePayment on successful payments (browser-side)."
+              >
+                <Input
+                  {...register("tiktokPixelId")}
+                  placeholder="Enter your TikTok Pixel ID"
+                  className="font-mono text-xs"
+                />
+              </FieldRow>
+              <FieldRow
+                label="Events API Access Token"
+                hint="Server-side CompletePayment event via TikTok Events API — improves match rate significantly."
+              >
+                <div className="relative">
+                  <KeyRound className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    {...register("tiktokAccessToken")}
+                    type="password"
+                    placeholder="TikTok Events API access token"
+                    className="font-mono text-xs pl-8"
+                  />
+                </div>
+              </FieldRow>
+            </PixelSection>
           </div>
         </div>
 
