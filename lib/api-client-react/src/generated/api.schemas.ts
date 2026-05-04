@@ -236,6 +236,33 @@ export interface ListPaymentsParams {
   studentId?: number;
 }
 
+export interface CreateCourseSessionBody {
+  title: string;
+  titleAr?: string | null;
+  scheduledAt: string;
+  durationMinutes: number;
+  zoomLink?: string | null;
+  zoomPassword?: string | null;
+  order?: number;
+}
+
+export interface CreateModuleBody {
+  title: string;
+  titleAr?: string | null;
+  order?: number;
+}
+
+export interface CreateLessonBody {
+  title: string;
+  titleAr?: string | null;
+  type: LessonType;
+  videoUrl?: string | null;
+  pdfUrl?: string | null;
+  content?: string | null;
+  duration?: number | null;
+  order?: number;
+}
+
 export interface CreateCourseBody {
   title: string;
   titleAr?: string | null;
@@ -244,6 +271,11 @@ export interface CreateCourseBody {
   status: CourseStatus;
   courseType?: CourseType | null;
   thumbnailUrl?: string | null;
+  categoryId?: number | null;
+  level?: string | null;
+  language?: string | null;
+  totalHours?: number | null;
+  isFeatured?: boolean | null;
 }
 
 export interface CreateStudentBody {
@@ -264,6 +296,7 @@ export interface CreatePaymentBody {
   receiptUrl?: string | null;
   notes?: string | null;
   paidAt?: string | null;
+  couponCode?: string | null;
 }
 
 export interface UpdateSettingsBody {

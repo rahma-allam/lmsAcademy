@@ -66,21 +66,39 @@ export function usePixelTracking() {
   }, [settings]);
 
   const trackPurchase = (value: number, currency: string = 'USD') => {
-    // Meta
-    if (window.fbq) {
-      window.fbq('track', 'Purchase', { value, currency });
-    }
-    // GTM
-    if (window.gtag) {
-      window.gtag('event', 'purchase', { value, currency });
-    }
-    // TikTok
-    if (window.ttq) {
-      window.ttq.track('CompletePayment', { value, currency });
-    }
+    if (window.fbq) window.fbq('track', 'Purchase', { value, currency });
+    if (window.gtag) window.gtag('event', 'purchase', { value, currency });
+    if (window.ttq) window.ttq.track('CompletePayment', { value, currency });
   };
 
-  return { trackPurchase };
+  const trackViewContent = ({ contentId, contentName, value, currency = 'USD' }: {
+    contentId?: string;
+    contentName?: string;
+    value?: number;
+    currency?: string;
+  }) => {
+    if (window.fbq) window.fbq('track', 'ViewContent', { content_ids: [contentId], content_name: contentName, value, currency });
+    if (window.gtag) window.gtag('event', 'view_item', { item_id: contentId, item_name: contentName, value, currency });
+    if (window.ttq) window.ttq.track('ViewContent', { content_id: contentId, content_name: contentName, value, currency });
+  };
+
+  const trackInitiateCheckout = ({ value, currency = 'USD', contentId }: {
+    value?: number;
+    currency?: string;
+    contentId?: string;
+  }) => {
+    if (window.fbq) window.fbq('track', 'InitiateCheckout', { value, currency, content_ids: [contentId] });
+    if (window.gtag) window.gtag('event', 'begin_checkout', { value, currency });
+    if (window.ttq) window.ttq.track('InitiateCheckout', { value, currency, content_id: contentId });
+  };
+
+  const trackPageView = () => {
+    if (window.fbq) window.fbq('track', 'PageView');
+    if (window.gtag) window.gtag('event', 'page_view');
+    if (window.ttq) window.ttq.page();
+  };
+
+  return { trackPurchase, trackViewContent, trackInitiateCheckout, trackPageView };
 }
 
 declare global {
@@ -88,5 +106,6 @@ declare global {
     fbq?: any;
     gtag?: any;
     ttq?: any;
+    dataLayer?: unknown[];
   }
 }

@@ -1,10 +1,11 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { I18nProvider } from "@/lib/i18n";
 import { Layout } from "@/components/layout/Layout";
 import { usePixels } from "@/hooks/usePixels";
+import { AdminAuthProvider, useAdminAuth } from "@/lib/adminAuth";
 import Dashboard from "@/pages/Dashboard";
 import Courses from "@/pages/Courses";
 import CourseDetail from "@/pages/CourseDetail";
@@ -15,38 +16,58 @@ import AdminPayments from "@/pages/AdminPayments";
 import SettingsPage from "@/pages/SettingsPage";
 import NotFound from "@/pages/not-found";
 import Instructors from "./pages/Instructors";
+import Categories from "./pages/Categories";
+import Coupons from "./pages/Coupons";
+import AdminLogin from "./pages/AdminLogin";
+import { useEffect } from "react";
 
-// Base URL not needed — browser uses relative paths through shared proxy
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 30_000,
-    },
-  },
+  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
 
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAdminAuth();
+  const [, navigate] = useLocation();
 
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) navigate("/login");
+  }, [isLoading, isAuthenticated, navigate]);
 
-
+  if (isLoading) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+    </div>
+  );
+  if (!isAuthenticated) return null;
+  return <>{children}</>;
+}
 
 function AppRoutes() {
   usePixels();
   return (
-    <Layout>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/courses" component={Courses} />
-        <Route path="/courses/:id" component={CourseDetail} />
-        <Route path="/students" component={Students} />
-        <Route path="/students/:id" component={StudentDetail} />
-        <Route path="/payments" component={Payments} />
-        <Route path="/admin/payments" component={AdminPayments} />
-        <Route path="/settings" component={SettingsPage} />
-        <Route path="/instructors" component={Instructors} />
-        <Route component={NotFound} />
-      </Switch>
-    </Layout>
+    <Switch>
+      <Route path="/login" component={AdminLogin} />
+      <Route>
+        <AuthGuard>
+          <Layout>
+            <Switch>
+              <Route path="/" component={Dashboard} />
+              <Route path="/courses" component={Courses} />
+              <Route path="/courses/:id" component={CourseDetail} />
+              <Route path="/students" component={Students} />
+              <Route path="/students/:id" component={StudentDetail} />
+              <Route path="/payments" component={Payments} />
+              <Route path="/admin/payments" component={AdminPayments} />
+              <Route path="/settings" component={SettingsPage} />
+              <Route path="/instructors" component={Instructors} />
+              <Route path="/categories" component={Categories} />
+              <Route path="/coupons" component={Coupons} />
+              <Route component={NotFound} />
+            </Switch>
+          </Layout>
+        </AuthGuard>
+      </Route>
+    </Switch>
   );
 }
 
@@ -55,10 +76,12 @@ function App() {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <AppRoutes />
-          </WouterRouter>
-          <Toaster richColors position="top-right" />
+          <AdminAuthProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <AppRoutes />
+            </WouterRouter>
+            <Toaster richColors position="top-right" />
+          </AdminAuthProvider>
         </I18nProvider>
       </QueryClientProvider>
     </ThemeProvider>

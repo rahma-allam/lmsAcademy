@@ -1,8 +1,8 @@
 // NEW: Admin-only endpoints for payment management
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { paymentsTable, studentsTable, coursesTable, activityTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { paymentsTable, studentsTable, coursesTable, activityTable, enrollmentsTable } from "@workspace/db";
+import { eq, sql, and } from "drizzle-orm";
 
 const router = Router();
 
@@ -88,6 +88,14 @@ router.post("/payments/:id/approve", async (req, res) => {
         ...(payment.courseId ? { courseId: payment.courseId } : {}),
       })
       .where(eq(studentsTable.id, payment.studentId));
+
+    // Insert enrollment record
+    if (payment.courseId) {
+      const existing = await db.select().from(enrollmentsTable).where(and(eq(enrollmentsTable.studentId, payment.studentId), eq(enrollmentsTable.courseId, payment.courseId)));
+      if (existing.length === 0) {
+        await db.insert(enrollmentsTable).values({ studentId: payment.studentId, courseId: payment.courseId, status: "active" });
+      }
+    }
 
     const [student] = await db
       .select({ name: studentsTable.name })

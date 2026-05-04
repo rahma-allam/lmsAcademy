@@ -9,6 +9,7 @@ import CoursePage from "./pages/CoursePage";
 import RegisterPage from "./pages/RegisterPage";
 import LoginPage from "./pages/LoginPage";
 import StudentPortal from "./pages/StudentPortal";
+import CertificatePage from "./pages/CertificatePage";
 import { usePixels } from "./hooks/usePixels";
 
 const queryClient = new QueryClient({
@@ -31,6 +32,7 @@ function Routes() {
       <Route path="/register" component={RegisterPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/portal" component={StudentPortal} />
+      <Route path="/certificate" component={CertificatePage} />
       <Route component={LandingPage} />
     </Switch>
   );

@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import Navbar from "@/components/Navbar";
 
-type Tab = "overview" | "lessons" | "payments" | "messages";
+type Tab = "overview" | "lessons" | "payments" | "messages" | "my-courses" | "certificates";
 
 const statusColors: Record<string, string> = {
   completed: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
@@ -454,9 +454,23 @@ export default function StudentPortal() {
     );
   }
 
+  const { data: enrollments } = useQuery<any[]>({
+    queryKey: [`/api/enrollments?studentId=${user.id}`],
+    queryFn: () => fetch(`/api/enrollments?studentId=${user.id}`).then((r) => r.json()),
+    enabled: !!user?.id,
+  });
+
+  const { data: myCerts } = useQuery<any[]>({
+    queryKey: [`/api/certificates/student/${user.id}`],
+    queryFn: () => fetch(`/api/certificates/student/${user.id}`).then((r) => r.json()),
+    enabled: !!user?.id,
+  });
+
   const tabs: { key: Tab; label: string; icon: typeof User }[] = [
     { key: "overview", label: lang === "ar" ? "نظرة عامة" : "Overview", icon: User },
     { key: "lessons", label: lang === "ar" ? "الدروس" : "Lessons", icon: BookOpen },
+    { key: "my-courses", label: lang === "ar" ? "كوراتي" : "My Courses", icon: GraduationCap },
+    { key: "certificates", label: lang === "ar" ? "شهاداتي" : "Certificates", icon: Trophy },
     { key: "payments", label: lang === "ar" ? "المدفوعات" : "Payments", icon: CreditCard },
     { key: "messages", label: lang === "ar" ? "الرسائل" : "Messages", icon: MessageCircle },
   ];
@@ -927,6 +941,124 @@ export default function StudentPortal() {
                             </p>
                           </div>
                         )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {/* ─── MY COURSES TAB ─── */}
+            {activeTab === "my-courses" && (
+              <motion.div
+                key="my-courses"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="space-y-4"
+              >
+                {(!enrollments || enrollments.length === 0) ? (
+                  <div className="bg-card border border-dashed border-border rounded-2xl p-12 text-center">
+                    <GraduationCap className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+                    <p className="font-medium text-sm text-muted-foreground">
+                      {lang === "ar" ? "لم تسجّل في أي كورس بعد" : "No enrollments yet"}
+                    </p>
+                    <button
+                      className="mt-4 text-sm text-primary underline"
+                      onClick={() => navigate("/")}
+                    >
+                      {lang === "ar" ? "استعرض الكورسات" : "Browse Courses"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {(Array.isArray(enrollments) ? enrollments : []).map((enroll: any) => (
+                      <div key={enroll.id} className="bg-card border border-border rounded-2xl p-5 flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                          <GraduationCap className="w-6 h-6 text-primary" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold truncate">
+                            {lang === "ar" ? (enroll.course?.titleAr || enroll.course?.title || `Course #${enroll.courseId}`) : (enroll.course?.title || `Course #${enroll.courseId}`)}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {lang === "ar" ? "تاريخ التسجيل:" : "Enrolled:"}{" "}
+                            {enroll.enrolledAt ? new Date(enroll.enrolledAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US") : "—"}
+                          </p>
+                        </div>
+                        <span className={cn(
+                          "text-[10px] font-semibold px-2.5 py-1 rounded-full shrink-0",
+                          enroll.status === "active" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-muted text-muted-foreground"
+                        )}>
+                          {enroll.status === "active" ? (lang === "ar" ? "نشط" : "Active") : (lang === "ar" ? "معلق" : "Pending")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {/* ─── CERTIFICATES TAB ─── */}
+            {activeTab === "certificates" && (
+              <motion.div
+                key="certificates"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="space-y-4"
+              >
+                {(!myCerts || myCerts.length === 0) ? (
+                  <div className="bg-card border border-dashed border-border rounded-2xl p-12 text-center">
+                    <Trophy className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+                    <p className="font-medium text-sm text-muted-foreground">
+                      {lang === "ar" ? "لا توجد شهادات بعد" : "No certificates yet"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {lang === "ar" ? "أتمم الكورس بنجاح لتحصل على شهادتك" : "Complete a course to earn your certificate"}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {(Array.isArray(myCerts) ? myCerts : []).map((cert: any) => (
+                      <div key={cert.id} className="bg-gradient-to-br from-primary/10 via-primary/5 to-background border border-primary/20 rounded-2xl p-5 flex flex-col gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                            <Trophy className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-bold text-sm truncate">
+                              {lang === "ar" ? (cert.course?.titleAr || cert.course?.title || `Course #${cert.courseId}`) : (cert.course?.title || `Course #${cert.courseId}`)}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {lang === "ar" ? "تاريخ الإصدار:" : "Issued:"}{" "}
+                              {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US") : "—"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="bg-background/60 rounded-xl px-3 py-2">
+                          <p className="text-[10px] text-muted-foreground mb-0.5">{lang === "ar" ? "رقم الشهادة" : "Certificate ID"}</p>
+                          <p className="font-mono text-xs font-medium tracking-widest">{cert.certificateNumber}</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <a
+                            href={`/certificate?code=${cert.certificateNumber}`}
+                            target="_blank"
+                            className="flex-1 text-center text-xs py-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors font-medium"
+                          >
+                            {lang === "ar" ? "عرض الشهادة" : "View Certificate"}
+                          </a>
+                          {cert.pdfUrl && (
+                            <a
+                              href={cert.pdfUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex-1 text-center text-xs py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors font-medium"
+                            >
+                              {lang === "ar" ? "تحميل PDF" : "Download PDF"}
+                            </a>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>

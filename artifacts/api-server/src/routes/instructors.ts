@@ -133,7 +133,7 @@ router.post("/:id/assign-course", async (req, res) => {
 // جلب رسائل الشات الجماعي + polling (since=timestamp)
 router.get("/chat/:courseId", async (req, res) => {
   try {
-    const courseId = parseInt(req.params.courseId!);
+    const courseId = parseInt(req.params.courseId as string);
     const { since } = req.query;
 
     const messages = await db
@@ -171,7 +171,7 @@ router.get("/chat/:courseId", async (req, res) => {
 // جلب الشات الخاص بين مدرب وطالب
 router.get("/chat/:courseId/private/:studentId", async (req, res) => {
   try {
-    const courseId = parseInt(req.params.courseId!);
+    const courseId = parseInt(req.params.courseId as string);
     const studentId = parseInt(req.params.studentId!);
     const { since } = req.query;
 
@@ -210,7 +210,7 @@ router.get("/chat/:courseId/private/:studentId", async (req, res) => {
 // إرسال رسالة مع مرفقات اختيارية
 router.post("/chat/:courseId", uploadAttachment.array("attachments", 5), async (req, res) => {
   try {
-    const courseId = parseInt(req.params.courseId!);
+    const courseId = parseInt(req.params.courseId as string);
     const { senderType, senderId, senderName, content, recipientStudentId } = req.body;
 
     if (!senderType || !senderId || !senderName)

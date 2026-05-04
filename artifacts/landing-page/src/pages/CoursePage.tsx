@@ -8,7 +8,7 @@ import {
   Radio, Calendar, Video, ExternalLink, ShoppingCart,
   ChevronDown, ChevronRight
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import Navbar from "@/components/Navbar";
 import { usePixelTracking } from "@/hooks/use-pixel-tracking";
@@ -111,7 +111,7 @@ export default function CoursePage() {
   const { id } = useParams<{ id: string }>();
   const { t, lang } = useI18n();
   const [, navigate] = useLocation();
-  const { trackPurchase } = usePixelTracking();
+  const { trackPurchase: _trackPurchase, trackViewContent, trackInitiateCheckout } = usePixelTracking();
   const [openModules, setOpenModules] = useState<Record<number, boolean>>({});
   const [activeVideo, setActiveVideo] = useState<{ url: string; title: string } | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
@@ -123,13 +123,23 @@ export default function CoursePage() {
     },
   });
 
+  useEffect(() => {
+    if (course) {
+      trackViewContent({
+        contentId: String(course.id),
+        contentName: course.title,
+        value: course.price,
+      });
+    }
+  }, [course?.id]);
+
   const toggleModule = (moduleId: number) => {
     setOpenModules((prev) => ({ ...prev, [moduleId]: !prev[moduleId] }));
   };
 
   const handleBuyNow = () => {
     if (course) {
-      trackPurchase(course.price);
+      trackInitiateCheckout({ value: course.price, contentId: String(course.id) });
       navigate(`/checkout?courseId=${course.id}`);
     }
   };

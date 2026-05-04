@@ -2,18 +2,6 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useGetSettings } from "@workspace/api-client-react";
 
-declare global {
-  interface Window {
-    fbq?: (...args: unknown[]) => void;
-    _fbq?: unknown;
-    ttq?: {
-      load: (id: string) => void;
-      page: () => void;
-      track: (event: string, data?: Record<string, unknown>) => void;
-    };
-    dataLayer?: unknown[];
-  }
-}
 
 function injectScript(src: string, id: string) {
   if (document.getElementById(id)) return;

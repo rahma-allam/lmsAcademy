@@ -2,20 +2,26 @@ import { Link, useLocation } from "wouter";
 import { useI18n } from "@/lib/i18n";
 import {
   LayoutDashboard, BookOpen, Users, CreditCard, Settings,
-  GraduationCap, X, ShieldCheck,
+  GraduationCap, X, ShieldCheck, Tag, Ticket, UserCog, LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   useListAdminPayments,
   getListAdminPaymentsQueryKey,
+  useGetSettings,
+  getGetSettingsQueryKey,
 } from "@workspace/api-client-react";
+import { useAdminAuth } from "@/lib/adminAuth";
 
 const navItems = [
   { key: "dashboard", icon: LayoutDashboard, href: "/" },
   { key: "courses", icon: BookOpen, href: "/courses" },
+  { key: "categories", icon: Tag, href: "/categories" },
   { key: "students", icon: Users, href: "/students" },
+  { key: "instructors", icon: UserCog, href: "/instructors" },
   { key: "payments", icon: CreditCard, href: "/payments" },
   { key: "adminPayments", icon: ShieldCheck, href: "/admin/payments" },
+  { key: "coupons", icon: Ticket, href: "/coupons" },
   { key: "settings", icon: Settings, href: "/settings" },
 ];
 
@@ -27,6 +33,11 @@ interface SidebarProps {
 export function Sidebar({ open, onClose }: SidebarProps) {
   const { t } = useI18n();
   const [location] = useLocation();
+  const { admin, logout } = useAdminAuth();
+
+  const { data: settings } = useGetSettings({
+    query: { queryKey: getGetSettingsQueryKey(), staleTime: 60_000 },
+  });
 
   const { data: pendingPayments } = useListAdminPayments(
     { status: "pending" },
@@ -38,6 +49,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     }
   );
   const pendingCount = pendingPayments?.length ?? 0;
+  const academyName = settings?.academyName || "EduAcademy Pro";
 
   return (
     <>
@@ -54,15 +66,19 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         )}
       >
         <div className="flex items-center justify-between px-4 h-16 border-b border-sidebar-border">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center">
-              <GraduationCap className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-bold text-sidebar-foreground text-sm tracking-tight">EduAcademy Pro</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {settings?.logoUrl ? (
+              <img src={settings.logoUrl} alt="logo" className="w-8 h-8 rounded-lg object-cover shrink-0" />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center shrink-0">
+                <GraduationCap className="w-4 h-4 text-white" />
+              </div>
+            )}
+            <span className="font-bold text-sidebar-foreground text-sm tracking-tight truncate">{academyName}</span>
           </div>
           <button
             onClick={onClose}
-            className="lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground"
+            className="lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -93,13 +109,16 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         <div className="p-4 border-t border-sidebar-border">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-sidebar-primary/30 flex items-center justify-center text-sidebar-primary text-sm font-semibold">
-              A
+            <div className="w-8 h-8 rounded-full bg-sidebar-primary/30 flex items-center justify-center text-sidebar-primary text-sm font-semibold shrink-0">
+              {admin?.name?.charAt(0)?.toUpperCase() ?? "A"}
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-sidebar-foreground truncate">Academy Admin</p>
-              <p className="text-xs text-sidebar-foreground/50 truncate">admin@academy.com</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-sidebar-foreground truncate">{admin?.name ?? "Admin"}</p>
+              <p className="text-xs text-sidebar-foreground/50 truncate">{admin?.email ?? ""}</p>
             </div>
+            <button onClick={logout} className="text-sidebar-foreground/40 hover:text-destructive transition-colors shrink-0" title="Logout">
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </aside>

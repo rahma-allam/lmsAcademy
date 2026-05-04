@@ -223,7 +223,7 @@ router.delete("/:id", async (req, res) => {
 // POST /api/lessons/:id/upload-video — رفع فيديو
 router.post("/:id/upload-video", upload.single("video"), async (req, res) => {
   try {
-    const lessonId = parseInt(req.params.id!);
+    const lessonId = parseInt(req.params.id as string);
 
     if (!req.file) {
       return res.status(400).json({ error: "لم يتم إرسال ملف" });
@@ -403,7 +403,7 @@ router.get("/pdf/:token", async (req, res) => {
 // POST /api/lessons/:id/upload-pdf — upload PDF
 router.post("/:id/upload-pdf", uploadPdf.single("pdf"), async (req, res) => {
   try {
-    const lessonId = parseInt(req.params.id!);
+    const lessonId = parseInt(req.params.id as string);
     if (!req.file) return res.status(400).json({ error: "No file sent" });
 
     const [lesson] = await db.select().from(lessonsTable).where(eq(lessonsTable.id, lessonId));

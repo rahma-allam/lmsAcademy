@@ -1,4 +1,4 @@
-import { pgTable, serial, text, numeric, integer, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, numeric, integer, timestamp, pgEnum, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -15,6 +15,11 @@ export const coursesTable = pgTable("courses", {
   status: courseStatusEnum("status").notNull().default("draft"),
   courseType: courseTypeEnum("course_type").notNull().default("recorded"),
   thumbnailUrl: text("thumbnail_url"),
+  categoryId: integer("category_id"),
+  level: text("level"),
+  language: text("language"),
+  totalHours: numeric("total_hours", { precision: 6, scale: 1 }),
+  isFeatured: boolean("is_featured").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import {
   useGetSettings,
@@ -10,8 +10,7 @@ import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Settings, Megaphone, Globe, KeyRound, ChevronDown, ChevronUp } from "lucide-react";
-import { useState } from "react";
+import { Settings, Megaphone, Globe, KeyRound, ChevronDown, ChevronUp, Building2 } from "lucide-react";
 
 interface SettingsForm {
   academyName: string;
@@ -299,10 +298,94 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <AcademyProfileSection />
+
         <Button type="submit" className="w-full" disabled={updateSettings.isPending}>
           {updateSettings.isPending ? t("loading") : t("saveSettings")}
         </Button>
       </form>
+    </div>
+  );
+}
+
+function AcademyProfileSection() {
+  const { t } = useI18n();
+  const [profile, setProfile] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/academy-profile")
+      .then((r) => r.ok ? r.json() : {})
+      .then((data) => setProfile(data ?? {}))
+      .catch(() => {});
+  }, []);
+
+  const handleChange = (key: string, value: string) => {
+    setProfile((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await fetch("/api/academy-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      // silent
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const textFields: { key: string; label: string; dir?: "rtl" }[] = [
+    { key: "heroTitleEn", label: t("heroTitle") },
+    { key: "heroTitleAr", label: t("heroTitleAr"), dir: "rtl" },
+    { key: "heroSubtitleEn", label: t("heroSubtitle") },
+    { key: "heroSubtitleAr", label: t("heroSubtitleAr"), dir: "rtl" },
+    { key: "heroCtaEn", label: t("heroCta") },
+    { key: "heroCtaAr", label: t("heroCtaAr"), dir: "rtl" },
+    { key: "aboutEn", label: t("aboutEn") },
+    { key: "aboutAr", label: t("aboutAr"), dir: "rtl" },
+    { key: "address", label: t("address") },
+    { key: "addressAr", label: t("addressAr"), dir: "rtl" },
+    { key: "phone", label: "Phone" },
+    { key: "email", label: "Email" },
+    { key: "whatsapp", label: t("whatsapp") },
+    { key: "facebookUrl", label: t("facebookUrl") },
+    { key: "instagramUrl", label: t("instagramUrl") },
+    { key: "youtubeUrl", label: t("youtubeUrl") },
+    { key: "twitterUrl", label: t("twitterUrl") },
+  ];
+
+  return (
+    <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
+      <div className="flex items-center gap-2 mb-1">
+        <Building2 className="w-4 h-4 text-primary" />
+        <h2 className="text-sm font-semibold">{t("academyProfile")}</h2>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("academyProfileDesc")}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        {textFields.map(({ key, label, dir }) => (
+          <div key={key} className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</label>
+            <Input
+              value={profile[key] ?? ""}
+              onChange={(e) => handleChange(key, e.target.value)}
+              dir={dir}
+              placeholder={label}
+              className="text-sm"
+            />
+          </div>
+        ))}
+      </div>
+      <Button type="button" variant="secondary" size="sm" onClick={handleSave} disabled={saving}>
+        {saved ? "✓ Saved" : saving ? t("loading") : t("saveSettings")}
+      </Button>
     </div>
   );
 }

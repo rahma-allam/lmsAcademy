@@ -2,6 +2,7 @@ import { useLocation, useSearch } from "wouter";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { useGetCourse, getGetCourseQueryKey, useCreatePayment } from "@workspace/api-client-react";
+import { usePixelTracking } from "@/hooks/use-pixel-tracking";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ const PAYMENT_METHODS = [
 export default function CheckoutPage() {
   const { t, lang } = useI18n();
   const { user, isLoading: authLoading } = useAuth();
+  const { trackPurchase } = usePixelTracking();
   const [, navigate] = useLocation();
   const search = useSearch();
   const courseId = new URLSearchParams(search).get("courseId");
@@ -33,6 +35,11 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting]     = useState(false);
   const [error, setError]                   = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [couponInput, setCouponInput]       = useState("");
+  const [couponLoading, setCouponLoading]   = useState(false);
+  const [couponData, setCouponData]         = useState<{ code: string; discountAmount: number; discountType: string } | null>(null);
+  const [couponError, setCouponError]       = useState<string | null>(null);
 
   // ─── Redirect لو مش logged in ────────────────────────────────────────────
   useEffect(() => {
@@ -60,6 +67,7 @@ export default function CheckoutPage() {
     mutation: {
       onSuccess: () => {
         setIsSubmitting(false);
+        trackPurchase(finalPrice, "USD");
         setStep("success");
       },
       onError: (err: any) => {
@@ -87,6 +95,39 @@ export default function CheckoutPage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    setCouponLoading(true);
+    setCouponError(null);
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: couponInput.trim(), courseId: courseId ? parseInt(courseId) : undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCouponError(data.error || (lang === "ar" ? "كود غير صالح" : "Invalid coupon"));
+        setCouponData(null);
+      } else {
+        setCouponData({ code: data.code, discountAmount: data.discountAmount, discountType: data.discountType });
+        setCouponError(null);
+      }
+    } catch {
+      setCouponError(lang === "ar" ? "خطأ في التحقق من الكوبون" : "Coupon validation failed");
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const originalPrice = Number(course?.price ?? 0);
+  const discountAmount = couponData
+    ? couponData.discountType === "percent"
+      ? (originalPrice * couponData.discountAmount) / 100
+      : couponData.discountAmount
+    : 0;
+  const finalPrice = Math.max(0, originalPrice - discountAmount);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!receiptFile) {
@@ -103,43 +144,32 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
     setError(null);
 
-    // 1. رفع الإيصال أولاً — لازم ينجح
     let receiptUrl: string | null = null;
     if (receiptFile) {
       const formData = new FormData();
       formData.append("receipt", receiptFile);
-
-      const uploadRes = await fetch("/api/payments/upload-receipt", {
-        method: "POST",
-        body: formData,
-        // لا تحدد Content-Type — المتصفح يضع الـ boundary الصح تلقائياً
-      });
-
+      const uploadRes = await fetch("/api/payments/upload-receipt", { method: "POST", body: formData });
       if (uploadRes.ok) {
-        const uploadData = await uploadRes.json();
-        receiptUrl = uploadData.receiptUrl;
+        receiptUrl = (await uploadRes.json()).receiptUrl;
       } else {
         const uploadErr = await uploadRes.json().catch(() => ({}));
-        setError(
-          uploadErr.error ||
-          (lang === "ar" ? "فشل رفع صورة الإيصال، يرجى المحاولة مجدداً." : "Failed to upload receipt, please try again.")
-        );
+        setError(uploadErr.error || (lang === "ar" ? "فشل رفع صورة الإيصال، يرجى المحاولة مجدداً." : "Failed to upload receipt, please try again."));
         setIsSubmitting(false);
         return;
       }
     }
 
-    // 2. إنشاء الدفعة باستخدام بيانات الـ logged-in user
     const methodObj = PAYMENT_METHODS.find((m) => m.id === selectedMethod);
     createPayment.mutate({
       data: {
-        studentId: user.id,
-        courseId:  courseId ? parseInt(courseId) : undefined,
-        amount:    Number(course?.price ?? 0),
-        status:    "pending",
-        method:    methodObj?.method ?? "cash",
+        studentId:  user.id,
+        courseId:   courseId ? parseInt(courseId) : undefined,
+        amount:     finalPrice,
+        status:     "pending",
+        method:     methodObj?.method ?? "cash",
         receiptUrl: receiptUrl ?? undefined,
-        paidAt:    new Date().toISOString(),
+        couponCode: couponData?.code ?? undefined,
+        paidAt:     new Date().toISOString(),
       },
     });
   };
@@ -240,6 +270,38 @@ export default function CheckoutPage() {
                         <Label>{t("checkout.email")}</Label>
                         <Input value={user.email} readOnly className="bg-muted/40 cursor-not-allowed" />
                       </div>
+                    </div>
+
+                    {/* كوبون الخصم */}
+                    <div className="bg-card border border-border rounded-2xl p-6 space-y-3">
+                      <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">
+                        {lang === "ar" ? "كوبون الخصم" : "Discount Coupon"}
+                      </h2>
+                      <div className="flex gap-2">
+                        <Input
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          placeholder={lang === "ar" ? "أدخل كود الكوبون" : "Enter coupon code"}
+                          className="flex-1 font-mono uppercase"
+                          disabled={!!couponData}
+                          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleApplyCoupon())}
+                        />
+                        {couponData ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => { setCouponData(null); setCouponInput(""); }}>
+                            ✕
+                          </Button>
+                        ) : (
+                          <Button type="button" size="sm" onClick={handleApplyCoupon} disabled={couponLoading || !couponInput.trim()}>
+                            {couponLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : (lang === "ar" ? "تطبيق" : "Apply")}
+                          </Button>
+                        )}
+                      </div>
+                      {couponError && <p className="text-xs text-destructive">{couponError}</p>}
+                      {couponData && (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                          ✓ {lang === "ar" ? `تم تطبيق خصم ${couponData.discountType === "percent" ? `${couponData.discountAmount}%` : `$${couponData.discountAmount}`}` : `Coupon applied — ${couponData.discountType === "percent" ? `${couponData.discountAmount}% off` : `$${couponData.discountAmount} off`}`}
+                        </p>
+                      )}
                     </div>
 
                     {/* طريقة الدفع */}
@@ -399,11 +461,17 @@ export default function CheckoutPage() {
                         </div>
                       )}
 
-                      {/* الإجمالي */}
+                      {/* الخصم والإجمالي */}
+                      {couponData && discountAmount > 0 && (
+                        <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                          <span>{lang === "ar" ? "خصم الكوبون" : "Coupon discount"}</span>
+                          <span>-${discountAmount.toFixed(2)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between font-bold text-lg pt-2 border-t border-border">
                         <span>{t("checkout.total")}</span>
                         <span className="text-primary">
-                          {courseLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : `$${course?.price ?? "—"}`}
+                          {courseLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : `$${finalPrice.toFixed(2)}`}
                         </span>
                       </div>
                     </div>
@@ -421,7 +489,7 @@ export default function CheckoutPage() {
                       )}
                       {(isSubmitting || createPayment.isPending)
                         ? (lang === "ar" ? "جاري الإرسال..." : "Submitting...")
-                        : `${t("checkout.pay")} $${course?.price ?? ""}`}
+                        : `${t("checkout.pay")} $${finalPrice.toFixed(2)}`}
                     </Button>
                   </motion.div>
                 )}

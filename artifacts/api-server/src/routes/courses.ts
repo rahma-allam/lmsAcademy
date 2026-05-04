@@ -31,6 +31,11 @@ router.get("/", async (req, res) => {
           status: course.status,
           courseType: course.courseType ?? "recorded",
           thumbnailUrl: course.thumbnailUrl ?? null,
+          categoryId: course.categoryId ?? null,
+          level: course.level ?? null,
+          language: course.language ?? null,
+          totalHours: course.totalHours ? Number(course.totalHours) : null,
+          isFeatured: course.isFeatured ?? false,
           studentCount: studentCount?.count ?? 0,
           moduleCount: moduleCount?.count ?? 0,
           createdAt: course.createdAt.toISOString(),
@@ -53,6 +58,7 @@ router.post("/", async (req, res) => {
     }
 
     const { title, titleAr, description, price, status, courseType, thumbnailUrl } = parsed.data;
+    const { categoryId, level, language, totalHours, isFeatured } = req.body;
 
     const [course] = await db
       .insert(coursesTable)
@@ -61,6 +67,11 @@ router.post("/", async (req, res) => {
         price: String(price), status,
         courseType: (courseType as "recorded" | "live") ?? "recorded",
         thumbnailUrl: thumbnailUrl ?? null,
+        categoryId: categoryId ? parseInt(categoryId) : null,
+        level: level ?? null,
+        language: language ?? null,
+        totalHours: totalHours ? String(totalHours) : null,
+        isFeatured: isFeatured ?? false,
       })
       .returning();
 
@@ -75,6 +86,11 @@ router.post("/", async (req, res) => {
       description: course!.description ?? null, price: Number(course!.price),
       status: course!.status, courseType: course!.courseType ?? "recorded",
       thumbnailUrl: course!.thumbnailUrl ?? null,
+      categoryId: course!.categoryId ?? null,
+      level: course!.level ?? null,
+      language: course!.language ?? null,
+      totalHours: course!.totalHours ? Number(course!.totalHours) : null,
+      isFeatured: course!.isFeatured ?? false,
       studentCount: 0, moduleCount: 0, createdAt: course!.createdAt.toISOString(),
     });
   } catch (err) {
@@ -173,6 +189,11 @@ router.get("/:id", async (req, res) => {
       description: course.description ?? null, price: Number(course.price),
       status: course.status, courseType: course.courseType ?? "recorded",
       thumbnailUrl: course.thumbnailUrl ?? null,
+      categoryId: course.categoryId ?? null,
+      level: course.level ?? null,
+      language: course.language ?? null,
+      totalHours: course.totalHours ? Number(course.totalHours) : null,
+      isFeatured: course.isFeatured ?? false,
       studentCount: studentCount?.count ?? 0, moduleCount: modules.length,
       createdAt: course.createdAt.toISOString(),
       modules: modulesWithLessons,
@@ -199,6 +220,7 @@ router.put("/:id", async (req, res) => {
     }
 
     const { title, titleAr, description, price, status, courseType, thumbnailUrl } = parsed.data;
+    const { categoryId, level, language, totalHours, isFeatured } = req.body;
 
     const [course] = await db
       .update(coursesTable)
@@ -207,6 +229,11 @@ router.put("/:id", async (req, res) => {
         price: String(price), status,
         courseType: (courseType as "recorded" | "live") ?? "recorded",
         thumbnailUrl: thumbnailUrl ?? null,
+        categoryId: categoryId ? parseInt(categoryId) : null,
+        level: level ?? null,
+        language: language ?? null,
+        totalHours: totalHours ? String(totalHours) : null,
+        isFeatured: isFeatured ?? false,
       })
       .where(eq(coursesTable.id, id))
       .returning();
@@ -227,6 +254,11 @@ router.put("/:id", async (req, res) => {
       description: course.description ?? null, price: Number(course.price),
       status: course.status, courseType: course.courseType ?? "recorded",
       thumbnailUrl: course.thumbnailUrl ?? null,
+      categoryId: course.categoryId ?? null,
+      level: course.level ?? null,
+      language: course.language ?? null,
+      totalHours: course.totalHours ? Number(course.totalHours) : null,
+      isFeatured: course.isFeatured ?? false,
       studentCount: studentCount?.count ?? 0, moduleCount: moduleCount?.count ?? 0,
       createdAt: course.createdAt.toISOString(),
     });

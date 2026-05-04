@@ -1,0 +1,408 @@
+THE CORE ARCHITECTURAL CHANGE — Multi-Course Enrollment
+The biggest change needed to turn this into an academy is allowing one student
+to enroll in MULTIPLE courses. Currently students.courseId is a single FK.
+Step 1 — New enrollments table
+Create lib/db/src/schema/enrollments.ts:
+enrollmentsTable:
+  id: serial PK
+  studentId: integer → students(id) ON DELETE CASCADE
+  courseId: integer → courses(id) ON DELETE CASCADE
+  status: text NOT NULL default 'active'  ('active' | 'suspended' | 'completed')
+  enrolledAt: timestamp default now()
+  completedAt: timestamp nullable
+  UNIQUE(studentId, courseId)
+Export it. Run push.
+Step 2 — Enrollment API
+Create artifacts/api-server/src/routes/enrollments.ts and mount as /enrollments in index.ts.
+GET /api/enrollments?studentId=X
+
+Return all enrollments for a student with course info joined
+Response: [{ id, studentId, courseId, courseTitle, courseTitleAr, courseType, thumbnailUrl, status, enrolledAt, progress }]
+Progress: query lesson_completions count vs total lessons for that course
+
+GET /api/enrollments?courseId=X
+
+Return all students enrolled in a course
+Response: [{ id, studentId, studentName, studentEmail, status, enrolledAt, progress }]
+
+POST /api/enrollments
+
+Body: { studentId, courseId }
+Check UNIQUE constraint — return 409 if already enrolled
+Insert enrollment
+Also update students.courseId = courseId (keep backward compat for existing portal)
+Insert activity record: type = "enrollment"
+Return created enrollment
+
+PUT /api/enrollments/:id
+
+Body: { status }  ('active' | 'suspended' | 'completed')
+Update enrollment status
+Return updated enrollment
+
+DELETE /api/enrollments/:id
+
+Remove enrollment
+Return 204
+
+Step 3 — Update payment approval to use enrollments
+In artifacts/api-server/src/routes/admin.ts, at the END of the approve handler,
+AFTER the existing code that sets students.status = 'active', ADD:
+
+Insert into enrollmentsTable (studentId, courseId) ON CONFLICT DO NOTHING
+Keep all existing logic unchanged
+
+Step 4 — Update online payment handler similarly
+In artifacts/api-server/src/routes/payments.ts, in the online payment handler,
+AFTER activating the student, ADD:
+
+Insert into enrollmentsTable (studentId, courseId) ON CONFLICT DO NOTHING
+
+
+FEATURE A — Academy Homepage: Multi-Course Catalog
+A1 — Categories for Courses
+Create lib/db/src/schema/categories.ts:
+categoriesTable:
+  id: serial PK
+  name: text NOT NULL
+  nameAr: text
+  slug: text NOT NULL UNIQUE
+  color: text default '#6366f1'  (hex color for UI badge)
+  order: integer default 0
+  createdAt: timestamp default now()
+Add to coursesTable (via new migration file — DO NOT edit existing courses.ts schema file,
+instead add a new migration or alter table via drizzle):
+categoryId: integer nullable → categories(id) ON DELETE SET NULL
+level: text nullable  ('beginner' | 'intermediate' | 'advanced')
+language: text nullable  ('ar' | 'en')
+totalHours: numeric nullable  (total content hours, set by admin)
+isFeatured: boolean default false
+Create artifacts/api-server/src/routes/categories.ts, mount as /categories:
+GET /api/categories — list all categories ordered by order
+POST /api/categories — { name, nameAr, slug, color, order } — create category
+PUT /api/categories/:id — update category
+DELETE /api/categories/:id — delete (set null on courses)
+A2 — Enhanced Courses Listing API
+In artifacts/api-server/src/routes/courses.ts, UPDATE the GET / handler only
+to also return: categoryId, categoryName, categoryColor, level, language, totalHours, isFeatured
+(add these fields to the existing SELECT — DO NOT change the response structure for other fields)
+A3 — Admin: Category Management Page
+Create artifacts/lms-platform/src/pages/Categories.tsx
+A simple CRUD page (same style as existing pages):
+
+List all categories with name, slug, color badge, edit/delete buttons
+"Add Category" dialog with fields: name (en), nameAr, slug (auto-generated from name), color picker (simple text input), order
+Edit dialog, delete with confirmation
+Uses plain fetch or useQuery pattern (same as Instructors.tsx)
+
+Add to Sidebar navItems in artifacts/lms-platform/src/components/layout/Sidebar.tsx:
+{ key: "categories", icon: Tag, href: "/categories" }
+(import Tag from lucide-react)
+Add the route in artifacts/lms-platform/src/App.tsx:
+<Route path="/categories" component={Categories} />
+Add i18n key "categories" in artifacts/lms-platform/src/lib/i18n.tsx for both en and ar.
+A4 — Admin: Course form gets new fields
+In artifacts/lms-platform/src/pages/Courses.tsx, in the "Create Course" dialog form, ADD
+(after existing fields, before submit button):
+
+Category dropdown: fetch /api/categories, show as <select>
+Level dropdown: Beginner / Intermediate / Advanced
+Language dropdown: Arabic / English
+Total hours: number input
+Featured: checkbox
+
+These are optional fields. Submit them alongside existing fields.
+DO NOT restructure the existing form — only append the new fields.
+A5 — Landing Page: Filterable Course Catalog
+UPDATE artifacts/landing-page/src/components/Courses.tsx:
+
+Add filter bar above the course grid:
+
+Category tabs (fetch /api/categories — show "All" + each category)
+Level filter buttons: All / Beginner / Intermediate / Advanced
+Search input (filter by title client-side)
+
+
+Show course cards with new badge: category color badge, level badge, language flag emoji
+Add "Featured" courses section above the grid if any courses have isFeatured = true
+DO NOT change the existing card design — only add badges and the filter bar above
+
+
+FEATURE B — Student Multi-Course Portal
+B1 — Student Portal: My Courses tab
+UPDATE artifacts/landing-page/src/pages/StudentPortal.tsx:
+Replace the single-course "Overview" tab with a "My Courses" tab that shows:
+
+A grid of enrolled course cards (fetch GET /api/enrollments?studentId=user.id)
+Each card shows: course thumbnail/icon, title, progress bar, status badge
+Clicking a card selects that course and shows its lessons/content
+Keep the existing Lessons, Payments, Messages tabs but make them context-aware
+(show content for the selected course)
+If student has no enrollments: show empty state with "Browse Courses" button
+
+The existing single-course logic (student.courseId) should remain as fallback
+for students who haven't been migrated to multi-enrollment yet.
+B2 — Student Portal: Enroll in additional courses
+On the StudentPortal "My Courses" tab, add a "Browse More Courses" button
+that navigates to the landing page courses section ("/").
+The CheckoutPage already handles enrollment — no changes needed there.
+
+FEATURE C — Academy Branding & Dynamic Content
+C1 — Dynamic academy name from settings
+In artifacts/landing-page/src/components/Navbar.tsx:
+
+Fetch GET /api/settings on mount (use useQuery, staleTime 5 minutes)
+Replace hardcoded "EduAcademy Pro" text with settings.academyName (or academyNameAr if lang=ar)
+Replace hardcoded "E" logo letter with first letter of academy name
+If logoUrl exists in settings, show <img> instead of the letter
+
+In artifacts/lms-platform/src/components/layout/Sidebar.tsx:
+
+Same: fetch settings and replace "EduAcademy Pro" and "A" avatar with dynamic values
+
+C2 — Academy settings: add social links and about text
+In lib/db/src/schema/settings.ts — DO NOT edit this file.
+Instead create lib/db/src/schema/academy_profile.ts:
+academyProfileTable:
+  id: serial PK
+  aboutEn: text  (about us paragraph in English)
+  aboutAr: text
+  phone: text
+  whatsapp: text  (WhatsApp number for support)
+  email: text
+  facebookUrl: text
+  instagramUrl: text
+  youtubeUrl: text
+  twitterUrl: text
+  address: text
+  addressAr: text
+Create GET /api/academy-profile and PUT /api/academy-profile endpoints
+(new router file, mount as /academy-profile).
+In artifacts/lms-platform/src/pages/SettingsPage.tsx:
+Add a second section "Academy Profile" BELOW the existing settings form
+(don't touch existing form) with fields for all academy_profile fields.
+In artifacts/landing-page/src/components/Footer.tsx:
+
+Fetch /api/academy-profile on mount
+Replace any hardcoded social links with dynamic ones (hide links that are empty)
+Show WhatsApp button if whatsapp is set (link to https://wa.me/{number})
+Show address if set
+
+C3 — Hero section: dynamic text from settings
+Add to academy_profile table (already defined above):
+heroTitleEn, heroTitleAr, heroSubtitleEn, heroSubtitleAr, heroCtaEn, heroCtaAr
+In artifacts/landing-page/src/components/Hero.tsx:
+
+Fetch /api/academy-profile
+Replace hardcoded hero title, subtitle with dynamic values from profile
+Fall back to existing hardcoded text if fields are empty
+
+In SettingsPage, add a "Hero Section" sub-form inside the Academy Profile section.
+
+FEATURE D — Certificates
+D1 — Database
+Create lib/db/src/schema/certificates.ts:
+certificatesTable:
+  id: serial PK
+  studentId: integer → students(id) ON DELETE CASCADE
+  courseId: integer → courses(id) ON DELETE CASCADE
+  enrollmentId: integer → enrollments(id) ON DELETE CASCADE
+  certificateNumber: text NOT NULL UNIQUE  (auto-generate: CERT-{year}-{random6digits})
+  issuedAt: timestamp default now()
+  UNIQUE(studentId, courseId)
+D2 — Certificate issuance API
+Create artifacts/api-server/src/routes/certificates.ts, mount as /certificates:
+POST /api/certificates/issue
+
+Body: { studentId, courseId }
+Check enrollment exists and progress >= 100 (or admin override flag)
+Check not already issued (UNIQUE constraint)
+Generate certificateNumber: "CERT-" + year + "-" + 6 random digits
+Insert certificate
+Return certificate data
+
+GET /api/certificates/student/:studentId
+
+Return all certificates for a student with course info
+Response: [{ id, certificateNumber, courseTitle, courseTitleAr, issuedAt }]
+
+GET /api/certificates/verify/:certificateNumber
+
+Public endpoint — no auth needed
+Return { valid: true, studentName, courseTitle, issuedAt } or { valid: false }
+
+D3 — Admin: Issue certificate button
+In artifacts/lms-platform/src/pages/StudentDetail.tsx:
+In the course progress section (already added in earlier prompt), add an
+"Issue Certificate" button that appears when:
+
+Student progress >= 100%
+No certificate has been issued yet for this course
+
+Button calls POST /api/certificates/issue.
+After success, show the certificate number with a copy button.
+D4 — Student Portal: My Certificates tab
+In artifacts/landing-page/src/pages/StudentPortal.tsx:
+Add a "Certificates" tab (icon: Award from lucide-react):
+
+Fetch GET /api/certificates/student/:studentId
+Show certificate cards: course name, issue date, certificate number
+Each card has a "Download" button that opens a printable certificate page
+
+Create a new page artifacts/landing-page/src/pages/CertificatePage.tsx:
+Route: /certificate/:certificateNumber (add to App.tsx)
+
+Calls GET /api/certificates/verify/:certificateNumber
+If valid: shows a styled printable certificate with:
+
+Academy name (from settings)
+Student name
+Course title
+Date issued
+Certificate number
+"Print" button (window.print())
+
+
+If invalid: shows "Certificate not found" message
+Design it to look professional — clean centered layout with a border/frame
+
+
+FEATURE E — Coupons & Discounts
+E1 — Database
+Create lib/db/src/schema/coupons.ts:
+couponsTable:
+  id: serial PK
+  code: text NOT NULL UNIQUE  (e.g. "SAVE20")
+  discountType: text NOT NULL  ('percentage' | 'fixed')
+  discountValue: numeric(10,2) NOT NULL  (e.g. 20 for 20% or 50 for $50 off)
+  maxUses: integer nullable  (null = unlimited)
+  usedCount: integer NOT NULL default 0
+  courseId: integer nullable → courses(id) ON DELETE CASCADE  (null = applies to all courses)
+  expiresAt: timestamp nullable
+  isActive: boolean NOT NULL default true
+  createdAt: timestamp default now()
+E2 — Coupon API
+Create artifacts/api-server/src/routes/coupons.ts, mount as /coupons:
+GET /api/coupons — admin list all coupons
+POST /api/coupons — create coupon (admin)
+PUT /api/coupons/:id — update coupon (admin)
+DELETE /api/coupons/:id — delete coupon (admin)
+POST /api/coupons/validate
+
+Body: { code, courseId, amount }
+Check: code exists, isActive=true, not expired, usedCount < maxUses (if set)
+Check: courseId matches coupon.courseId (or coupon.courseId is null)
+Calculate discounted amount
+Return: { valid: true, discountType, discountValue, finalAmount } or { valid: false, reason }
+DO NOT increment usedCount here — only on actual payment
+
+POST /api/coupons/apply
+
+Called when payment is created
+Body: { code, paymentId }
+Increment usedCount by 1
+Return: { success: true }
+
+E3 — Admin: Coupons Page
+Create artifacts/lms-platform/src/pages/Coupons.tsx:
+
+List all coupons: code, type, value, uses (X/max), expiry, active toggle, delete
+"Create Coupon" dialog with all fields
+Edit coupon dialog
+Same style as existing CRUD pages
+
+Add to Sidebar: { key: "coupons", icon: Ticket, href: "/coupons" }
+Add route in App.tsx: <Route path="/coupons" component={Coupons} />
+Add i18n key "coupons" for en and ar.
+E4 — Checkout: Coupon input field
+In artifacts/landing-page/src/pages/CheckoutPage.tsx:
+In the payment details step, ADD a coupon field BELOW the existing payment method selection:
+
+Text input "Have a coupon?" with "Apply" button
+On Apply: call POST /api/coupons/validate
+If valid: show discount breakdown and new total (update the displayed price)
+If invalid: show error message
+Store applied coupon code in state
+When payment is submitted: also call POST /api/coupons/apply after payment is created
+DO NOT change any existing checkout logic — only add the coupon section
+
+
+FEATURE F — Admin Auth (Login for Admin Dashboard)
+Currently the admin dashboard has NO authentication — anyone who knows the URL can access it.
+F1 — Database
+Add to settingsTable (via settings schema — this time edit carefully):
+Actually, create a new file lib/db/src/schema/admin_users.ts:
+adminUsersTable:
+  id: serial PK
+  email: text NOT NULL UNIQUE
+  password: text NOT NULL  (bcrypt hashed)
+  name: text NOT NULL default 'Admin'
+  role: text NOT NULL default 'admin'  ('admin' | 'super_admin')
+  createdAt: timestamp default now()
+F2 — Admin Auth API
+Create artifacts/api-server/src/routes/admin-auth.ts, mount as /admin-auth:
+POST /api/admin-auth/login
+
+Body: { email, password }
+Find admin by email, compare bcrypt
+Sign JWT with { id, email, role } using SESSION_SECRET, expires 8h
+Return: { token, admin: { id, email, name, role } }
+
+POST /api/admin-auth/setup
+
+One-time setup endpoint: creates the first admin if no admins exist
+Body: { email, password, name }
+If admin already exists: return 403
+Hash password, insert admin
+Return: { message: "Admin created" }
+
+GET /api/admin-auth/me
+
+Requires Authorization: Bearer <token>
+Return current admin info
+
+F3 — Admin Login Page
+Create artifacts/lms-platform/src/pages/LoginPage.tsx:
+A simple centered login form:
+
+Email and password inputs
+"Sign In" button
+On success: store token in localStorage as "admin_token"
+Navigate to "/" (dashboard)
+Same design style as the existing student LoginPage in landing-page
+
+F4 — Admin Auth Context
+Create artifacts/lms-platform/src/lib/auth.tsx:
+
+Same pattern as landing-page/src/lib/auth.tsx
+Reads "admin_token" from localStorage
+Calls GET /api/admin-auth/me to validate
+Provides: { admin, token, isAuthenticated, isLoading, login, logout }
+
+F5 — Protected Routes in Admin
+In artifacts/lms-platform/src/App.tsx:
+
+Wrap AppRoutes in an AuthGuard component
+AuthGuard: if isLoading → show spinner; if !isAuthenticated → redirect to /login
+Add route: <Route path="/login" component={LoginPage} />
+The /login route should NOT be inside AuthGuard
+
+
+FINAL REMINDERS
+Implementation order (do one at a time, verify it works before the next):
+
+Multi-course enrollment (The Core Change) — everything else depends on this
+Feature A — Categories + enhanced catalog
+Feature B — Student multi-course portal
+Feature C — Dynamic branding
+Feature D — Certificates
+Feature E — Coupons
+Feature F — Admin auth (do this last so you don't lock yourself out during development)
+
+For every feature:
+
+NEVER delete or comment out existing code
+NEVER change existing API response shapes (only ADD new fields)
+NEVER change existing DB columns (only ADD new tables or new nullable columns)
+After every DB change: run pnpm --filter @workspace/db run push
+Test that existing student login, checkout, and admin pages still work after each step

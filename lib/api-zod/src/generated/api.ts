@@ -493,11 +493,12 @@ export const CreatePaymentBody = zod.object({
   studentId: zod.number(),
   courseId: zod.number().nullish(),
   amount: zod.number(),
-  status: zod.enum(["completed", "pending", "failed", "refunded"]),
+  status: zod.enum(["completed", "pending", "failed", "refunded", "approved", "rejected"]),
   method: zod.enum(["bank_transfer", "cash", "card", "online"]),
   receiptUrl: zod.string().nullish(),
   notes: zod.string().nullish(),
   paidAt: zod.string().nullish(),
+  couponCode: zod.string().nullish(),
 });
 
 /**
@@ -511,11 +512,12 @@ export const UpdatePaymentBody = zod.object({
   studentId: zod.number(),
   courseId: zod.number().nullish(),
   amount: zod.number(),
-  status: zod.enum(["completed", "pending", "failed", "refunded"]),
+  status: zod.enum(["completed", "pending", "failed", "refunded", "approved", "rejected"]),
   method: zod.enum(["bank_transfer", "cash", "card", "online"]),
   receiptUrl: zod.string().nullish(),
   notes: zod.string().nullish(),
   paidAt: zod.string().nullish(),
+  couponCode: zod.string().nullish(),
 });
 
 export const UpdatePaymentResponse = zod.object({

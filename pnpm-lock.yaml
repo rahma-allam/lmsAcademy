@@ -191,7 +191,7 @@ importers:
         specifier: ^5
         version: 5.2.1
       jsonwebtoken:
-        specifier: ^9.0.2
+        specifier: ^9.0.3
         version: 9.0.3
       multer:
         specifier: ^2.1.1
@@ -216,7 +216,7 @@ importers:
         specifier: ^5.0.6
         version: 5.0.6
       '@types/jsonwebtoken':
-        specifier: ^9.0.9
+        specifier: ^9.0.10
         version: 9.0.10
       '@types/multer':
         specifier: ^2.1.0

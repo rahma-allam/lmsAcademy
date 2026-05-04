@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { paymentsTable, studentsTable, coursesTable, activityTable, settingsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { paymentsTable, studentsTable, coursesTable, activityTable, settingsTable, enrollmentsTable } from "@workspace/db";
+import { eq, sql, and } from "drizzle-orm";
 import { CreatePaymentBody } from "@workspace/api-zod";
 import crypto from "crypto";
 import path from "path";
@@ -201,13 +201,16 @@ router.post("/online", async (req, res) => {
 
     // تفعيل الكورس للطالب فوراً
     await db.update(studentsTable)
-      .set({ paymentStatus: "paid", status: "active" })
+      .set({ paymentStatus: "paid", status: "active", ...(courseId ? { courseId: parseInt(courseId) } : {}) })
       .where(eq(studentsTable.id, parseInt(studentId)));
 
     if (courseId) {
-      await db.update(studentsTable)
-        .set({ courseId: parseInt(courseId) })
-        .where(eq(studentsTable.id, parseInt(studentId)));
+      const sid = parseInt(studentId);
+      const cid = parseInt(courseId);
+      const existing = await db.select().from(enrollmentsTable).where(and(eq(enrollmentsTable.studentId, sid), eq(enrollmentsTable.courseId, cid)));
+      if (existing.length === 0) {
+        await db.insert(enrollmentsTable).values({ studentId: sid, courseId: cid, status: "active" });
+      }
     }
 
     const [student] = await db.select({ name: studentsTable.name, email: studentsTable.email, phone: studentsTable.phone }).from(studentsTable).where(eq(studentsTable.id, parseInt(studentId)));

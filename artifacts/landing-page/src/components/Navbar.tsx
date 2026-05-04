@@ -2,10 +2,11 @@ import { useI18n } from "@/lib/i18n";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { Moon, Sun, Languages, UserCircle, LogIn } from "lucide-react";
+import { Moon, Sun, Languages, UserCircle, LogIn, GraduationCap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
+import { useGetSettings, getGetSettingsQueryKey } from "@workspace/api-client-react";
 
 export default function Navbar() {
   const { lang, setLang, t } = useI18n();
@@ -13,6 +14,10 @@ export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [, navigate] = useLocation();
+
+  const { data: settings } = useGetSettings({ query: { queryKey: getGetSettingsQueryKey(), staleTime: 60_000 } });
+  const academyName = settings?.academyName || "EduAcademy Pro";
+  const logoUrl = settings?.logoUrl;
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -39,10 +44,14 @@ export default function Navbar() {
           className="flex items-center gap-2 cursor-pointer"
           onClick={() => navigate("/")}
         >
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-            <span className="text-primary-foreground font-bold text-xl leading-none">E</span>
-          </div>
-          <span className="font-bold text-xl hidden sm:inline-block">EduAcademy Pro</span>
+          {logoUrl ? (
+            <img src={logoUrl} alt={academyName} className="w-8 h-8 rounded-lg object-cover" />
+          ) : (
+            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+              <GraduationCap className="w-4 h-4 text-primary-foreground" />
+            </div>
+          )}
+          <span className="font-bold text-xl hidden sm:inline-block">{academyName}</span>
         </div>
 
         <nav className="hidden md:flex items-center gap-8">

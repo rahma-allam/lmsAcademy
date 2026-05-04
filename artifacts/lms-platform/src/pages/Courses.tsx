@@ -7,8 +7,8 @@ import {
   useDeleteCourse,
   getListCoursesQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Plus, BookOpen, Users, Search, MoreVertical, Trash2, Eye } from "lucide-react";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { Plus, BookOpen, Users, Search, MoreVertical, Trash2, Eye, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -71,6 +71,12 @@ export default function Courses() {
     },
   });
 
+  const { data: categories } = useQuery<any[]>({
+    queryKey: ["/api/categories"],
+    queryFn: () => fetch("/api/categories").then((r) => r.json()),
+    staleTime: 60_000,
+  });
+
   const { register, handleSubmit, reset } = useForm<{
     title: string;
     titleAr: string;
@@ -78,11 +84,20 @@ export default function Courses() {
     price: number;
     status: "active" | "draft" | "archived";
     courseType: "recorded" | "live";
+    categoryId: string;
+    level: string;
+    language: string;
+    totalHours: string;
+    isFeatured: boolean;
   }>({
     defaultValues: { 
       status: "draft", 
       price: 0, 
-      courseType: "recorded" 
+      courseType: "recorded",
+      level: "",
+      language: "ar",
+      totalHours: "",
+      isFeatured: false,
     },
   });
 
@@ -101,13 +116,18 @@ const filtered = coursesArray.filter((c: any) => {
 
 const onSubmit = (data: any) => {
   createCourse.mutate({
-    data: {                          // ✅ "data" مش "body"
+    data: {
       title: data.title,
       titleAr: data.titleAr || null,
       description: data.description || null,
       price: Number(data.price),
       status: data.status,
       courseType: data.courseType || "recorded",
+      categoryId: data.categoryId ? Number(data.categoryId) : undefined,
+      level: data.level || undefined,
+      language: data.language || undefined,
+      totalHours: data.totalHours ? Number(data.totalHours) : undefined,
+      isFeatured: !!data.isFeatured,
     },
   });
 };
@@ -162,7 +182,7 @@ const onSubmit = (data: any) => {
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((course) => (
+          {filtered.map((course: any) => (
             <div
               key={course.id}
               className="bg-card border border-card-border rounded-xl p-5 flex flex-col gap-3 hover:shadow-md transition-shadow"
@@ -273,6 +293,61 @@ const onSubmit = (data: any) => {
                 <option value="recorded">دروس مسجلة</option>
                 <option value="live">بث مباشر</option>
               </select>
+            </div>
+
+            {categories && categories.length > 0 && (
+              <div>
+                <label className="text-sm font-medium">التصنيف</label>
+                <select
+                  {...register("categoryId")}
+                  className="mt-1 w-full h-10 px-3 border border-input rounded-md bg-background text-sm outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">-- بدون تصنيف --</option>
+                  {(Array.isArray(categories) ? categories : []).map((cat: any) => (
+                    <option key={cat.id} value={cat.id}>{cat.nameAr || cat.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">المستوى</label>
+                <select
+                  {...register("level")}
+                  className="mt-1 w-full h-10 px-3 border border-input rounded-md bg-background text-sm outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">-- أي مستوى --</option>
+                  <option value="beginner">مبتدئ</option>
+                  <option value="intermediate">متوسط</option>
+                  <option value="advanced">متقدم</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium">اللغة</label>
+                <select
+                  {...register("language")}
+                  className="mt-1 w-full h-10 px-3 border border-input rounded-md bg-background text-sm outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="ar">العربية</option>
+                  <option value="en">English</option>
+                  <option value="ar-en">عربي / إنجليزي</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">عدد الساعات</label>
+                <Input {...register("totalHours")} type="number" min="0" step="0.5" className="mt-1" placeholder="مثلاً: 12" />
+              </div>
+              <div className="flex items-center gap-3 mt-6">
+                <input type="checkbox" id="isFeatured" {...register("isFeatured")} className="w-4 h-4 accent-primary" />
+                <label htmlFor="isFeatured" className="text-sm font-medium flex items-center gap-1.5 cursor-pointer">
+                  <Star className="w-3.5 h-3.5 text-amber-500" />
+                  كورس مميز
+                </label>
+              </div>
             </div>
 
             <DialogFooter className="gap-2">
